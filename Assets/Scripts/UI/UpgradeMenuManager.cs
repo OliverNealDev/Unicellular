@@ -1,5 +1,4 @@
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -272,6 +271,26 @@ public class UpgradeMenuManager : MonoBehaviour
         if (biolabMenuManager.isBioKingUnlocked)
         {
             UpgradeKingButton.interactable = true;
+        }
+    }
+
+    private bool isAnyUpgradeUnlocked => biolabMenuManager.isBioDamageUnlocked || biolabMenuManager.isBioMaxHealthUnlocked || biolabMenuManager.isBioSpawnLevelUnlocked;
+
+    // Never opens empty: picks the first colour and the first upgrade there is
+    void SelectSomething()
+    {
+        if (SelectedUnicells == UnicellSelection.Default)
+        {
+            if (purchasePanelManager.isBlueUnicellsUnlocked) OnSelectBlueUnicellsButtonClicked();
+            else if (purchasePanelManager.isPinkUnicellsUnlocked) OnSelectPinkUnicellsButtonClicked();
+            else if (purchasePanelManager.isYellowUnicellsUnlocked) OnSelectYellowUnicellsButtonClicked();
+            else return;
+        }
+        if (SelectedUpgradeSelection == UpgradeSelection.Default)
+        {
+            if (biolabMenuManager.isBioDamageUnlocked) OnUpgradeDMGButtonClicked();
+            else if (biolabMenuManager.isBioMaxHealthUnlocked) OnUpgradeMaxHPButtonClicked();
+            else if (biolabMenuManager.isBioSpawnLevelUnlocked) OnUpgradeSpawnLvButtonClicked();
         }
     }
 
@@ -583,8 +602,8 @@ public class UpgradeMenuManager : MonoBehaviour
         switch (SelectedUpgradeSelection)
         {
             case UpgradeSelection.Default:
-                InfoPanelTitle.text = "Select a Unicell";
-                InfoPanelDescription.text = "";
+                InfoPanelTitle.text = SelectedUnicells == UnicellSelection.Default ? "Select a Unicell" : "Select an Upgrade";
+                InfoPanelDescription.text = isAnyUpgradeUnlocked ? "" : "Spend skulls in the Biolab to unlock new upgrades.";
 
                 InfoPanelPreview.text = "";
 
@@ -596,37 +615,37 @@ public class UpgradeMenuManager : MonoBehaviour
                         
                         break;
                     case UnicellSelection.Blue:
-                        InfoPanelCost.text = economyManager.UpgradeBlueDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.BlueSouls.ToString();
 
                         break;
                     case UnicellSelection.Pink:
-                        InfoPanelCost.text = economyManager.UpgradePinkDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.PinkSouls.ToString();
                         
                         break;
                     case UnicellSelection.Yellow:
-                        InfoPanelCost.text = economyManager.UpgradeYellowDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.YellowSouls.ToString();
                         
                         break;
                     case UnicellSelection.Green:
-                        InfoPanelCost.text = economyManager.UpgradeGreenDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.GreenSouls.ToString();
                         
                         break;
                     case UnicellSelection.Purple:
-                        InfoPanelCost.text = economyManager.UpgradePurpleDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.PurpleSouls.ToString();
                         
                         break;
                     case UnicellSelection.Red:
-                        InfoPanelCost.text = economyManager.UpgradeRedDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.RedSouls.ToString();
 
                         break;
                     case UnicellSelection.Orange:
-                        InfoPanelCost.text = economyManager.UpgradeOrangeDMGCost.ToString();
+                        InfoPanelCost.text = "";
                         SoulCount.text = economyManager.OrangeSouls.ToString();
 
                         break;
@@ -1104,6 +1123,8 @@ public class UpgradeMenuManager : MonoBehaviour
             {
                 UpgradeKingButton.interactable = true;
             }
+
+            SelectSomething();
         }
         else
         {
@@ -1132,7 +1153,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.BlueSouls.ToString();
 
         //InfoPanelCost.color = BlueUnicellColour;
-        InfoPanelPreview.color = BlueUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(BlueUnicellColour, Color.white, 0.35f);
 
         UpdateInfoPanel();
     }
@@ -1156,7 +1177,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.PinkSouls.ToString();
 
         //InfoPanelCost.color = PinkUnicellColour;
-        InfoPanelPreview.color = PinkUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(PinkUnicellColour, Color.white, 0.35f);
         UpdateInfoPanel();
     }
     public void OnSelectYellowUnicellsButtonClicked()
@@ -1179,7 +1200,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.YellowSouls.ToString();
 
         //InfoPanelCost.color = YellowUnicellColour;
-        InfoPanelPreview.color = YellowUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(YellowUnicellColour, Color.white, 0.35f);
         UpdateInfoPanel();
     }
     public void OnSelectGreenUnicellsButtonClicked()
@@ -1202,7 +1223,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.GreenSouls.ToString();
 
         //InfoPanelCost.color = GreenUnicellColour;
-        InfoPanelPreview.color = GreenUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(GreenUnicellColour, Color.white, 0.35f);
         UpdateInfoPanel();
     }
     public void OnSelectPurpleUnicellsButtonClicked()
@@ -1225,7 +1246,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.PurpleSouls.ToString();
 
         //InfoPanelCost.color = PurpleUnicellColour;
-        InfoPanelPreview.color = PurpleUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(PurpleUnicellColour, Color.white, 0.35f);
         UpdateInfoPanel();
     }
     public void OnSelectRedUnicellsButtonClicked()
@@ -1248,7 +1269,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.RedSouls.ToString();
 
         //InfoPanelCost.color = RedUnicellColour;
-        InfoPanelPreview.color = RedUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(RedUnicellColour, Color.white, 0.35f);
         UpdateInfoPanel();
     }
     public void OnSelectOrangeUnicellsButtonClicked()
@@ -1271,7 +1292,7 @@ public class UpgradeMenuManager : MonoBehaviour
         SoulCount.text = economyManager.OrangeSouls.ToString();
 
         //InfoPanelCost.color = OrangeUnicellColour;
-        InfoPanelPreview.color = OrangeUnicellColour;
+        InfoPanelPreview.color = Color.Lerp(OrangeUnicellColour, Color.white, 0.35f);
         UpdateInfoPanel();
     }
 

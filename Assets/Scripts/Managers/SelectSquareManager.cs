@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Unity.Entities.UniversalDelegates;
 using UnityEngine;
 
 public class SelectSquareManager : MonoBehaviour
@@ -16,8 +15,8 @@ public class SelectSquareManager : MonoBehaviour
         Instance = this;
     }
 
-    // Update is called once per frame
-    void FixedUpdate()
+    // After everything has moved, so the square sits on its cell
+    void LateUpdate()
     {
         if (selectList.Count > 0)
         {

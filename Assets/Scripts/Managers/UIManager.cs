@@ -19,14 +19,6 @@ public class UIManager : MonoBehaviour
 
     public GameObject UnicellCardImage;
 
-    public Sprite BlueUnicellCardImage;
-    public Sprite PinkUnicellCardImage;
-    public Sprite YellowUnicellCardImage;
-    public Sprite GreenUnicellCardImage;
-    public Sprite PurpleUnicellCardImage;
-    public Sprite RedUnicellCardImage;
-    public Sprite OrangeUnicellCardImage;
-
     [SerializeField] private GameObject CoinObject;
     [SerializeField] private Image CoinSprite;
     [SerializeField] private Sprite Coin;
@@ -36,8 +28,6 @@ public class UIManager : MonoBehaviour
 
     [SerializeField] private TMP_InputField UnicellNameInput;
     [SerializeField] private TextMeshProUGUI PlaceHolderText;
-
-    [SerializeField] private EconomyManager economyManager;
 
     //private UnicellLabelManager unicellLabelManager;
 
@@ -57,14 +47,10 @@ public class UIManager : MonoBehaviour
             Destroy(gameObject);
         }
 
+        CoinSprite = CoinObject.GetComponent<Image>();
         statPanel.SetActive(false);
 
         UIManagerTimerThreshold = 0.05f;
-    }
-
-    private void Start()
-    {
-        CoinSprite = CoinObject.GetComponent<Image>();
     }
 
     private void Update()
@@ -107,166 +93,41 @@ public class UIManager : MonoBehaviour
     {
         if (!isStatsLocked)
         {
-            StatPanelTargetUnicell = unicell;
-
-            if (StatPanelTargetUnicell.isPersistent)
-            {
-                UnicellNameInput.interactable = true;
-
-                PlaceHolderText.text = StatPanelTargetUnicell.name;
-            }
-            else
-            {
-                UnicellNameInput.interactable = false;
-
-                PlaceHolderText.text = unicell.Species + " Unicell";
-            }
-
-            speciesText.text = unicell.Species + " Unicell";
-            damageText.text = ((Mathf.RoundToInt(unicell.Damage * 10f)) / 10f).ToString();
-            healthText.text = ((Mathf.RoundToInt(unicell.CurrentHealth * 10f)) / 10f) + "/" + ((Mathf.RoundToInt(unicell.MaxHealth * 10f)) / 10f);
-            healthSlider.value = unicell.CurrentHealth / unicell.MaxHealth;
-            speedText.text = "Speed: " + Mathf.CeilToInt(unicell.Speed);
-            levelText.text = unicell.Level.ToString();
-            if (unicell.isShinyUnicell || unicell.isElderUnicell || unicell.isKingUnicell)
-            {
-                CoinSprite.sprite = SpecialCoin;
-            }
-            else
-            {
-                CoinSprite.sprite = Coin;
-            }
-            if (unicell.Species == Unicell.UnicellSpecies.Orange)
-            {
-                coinText.text = ((Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth)) * 10).ToString();
-            }
-            else
-            {
-                coinText.text = Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth).ToString();
-            }
-            stateText.text = unicell.CurrentState.ToString();
-
-            statPanel.SetActive(true); // Show the panel
-            switch (unicell)
-            {
-                case BlueUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = BlueUnicellCardImage;
-                    break;
-                case PinkUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = PinkUnicellCardImage;
-                    break;
-                case YellowUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = YellowUnicellCardImage;
-                    break;
-                case GreenUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = GreenUnicellCardImage;
-                    break;
-                case PurpleUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = PurpleUnicellCardImage;
-                    break;
-                case RedUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = RedUnicellCardImage;
-                    break;
-                case OrangeUnicell:
-                    UnicellCardImage.GetComponent<Image>().sprite = OrangeUnicellCardImage;
-                    break;
-            }
+            ShowPanel(unicell);
         }
+    }
+
+    void ShowPanel(Unicell unicell)
+    {
+        StatPanelTargetUnicell = unicell;
+
+        PlaceHolderText.text = (unicell.isWild ? "Wild " : "") + unicell.Species + " Unicell";
+        UnicellCardImage.GetComponent<Image>().sprite = unicell.Face.sprite;
+        UpdatePanelStats(unicell);
+
+        statPanel.SetActive(true); // Show the panel
     }
 
     void UpdatePanelStats(Unicell unicell)
     {
-        speciesText.text = unicell.Species + " Unicell";
-        damageText.text = ((Mathf.RoundToInt(unicell.Damage * 10)) / 10).ToString();
-        healthText.text = ((Mathf.RoundToInt(unicell.CurrentHealth * 10)) / 10) + "/" + ((Mathf.RoundToInt(unicell.MaxHealth * 10)) / 10);
+        damageText.text = OneDecimal(unicell.Damage);
+        healthText.text = OneDecimal(unicell.CurrentHealth) + "/" + OneDecimal(unicell.MaxHealth);
         healthSlider.value = unicell.CurrentHealth / unicell.MaxHealth;
-        speedText.text = "Speed: " + Mathf.CeilToInt(unicell.Speed);
         levelText.text = unicell.Level.ToString();
-        if (unicell.isShinyUnicell || unicell.isElderUnicell || unicell.isKingUnicell)
-        {
-            CoinSprite.sprite = SpecialCoin;
-        }
-        else
-        {
-            CoinSprite.sprite = Coin;
-        }
-        if (unicell.Species == Unicell.UnicellSpecies.Orange)
-        {
-            coinText.text = ((Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth)) * 10).ToString();
-        }
-        else
-        {
-            coinText.text = Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth).ToString();
-        }
+        CoinSprite.sprite = unicell.isShinyUnicell || unicell.isElderUnicell || unicell.isKingUnicell ? SpecialCoin : Coin;
+        int value = unicell.isWild ? 0 : Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth);
+        coinText.text = (unicell.Species == Unicell.UnicellSpecies.Orange ? value * 10 : value).ToString();
         stateText.text = unicell.CurrentState.ToString();
+    }
+
+    static string OneDecimal(float number)
+    {
+        return (Mathf.RoundToInt(number * 10f) / 10f).ToString();
     }
 
     public void LockUnicellStats(Unicell unicell)
     {
-        StatPanelTargetUnicell = unicell;
-
-        if (StatPanelTargetUnicell.isPersistent)
-        {
-            UnicellNameInput.interactable = true;
-
-            PlaceHolderText.text = StatPanelTargetUnicell.name;
-        }
-        else
-        {
-            UnicellNameInput.interactable = false;
-
-            PlaceHolderText.text = unicell.Species + " Unicell";
-        }
-
-        speciesText.text = unicell.Species + " Unicell";
-        damageText.text = ((Mathf.RoundToInt(unicell.Damage * 10)) / 10).ToString();
-        healthText.text = ((Mathf.RoundToInt(unicell.CurrentHealth * 10)) / 10) + "/" + ((Mathf.RoundToInt(unicell.MaxHealth * 10)) / 10);
-        healthSlider.value = unicell.CurrentHealth / unicell.MaxHealth;
-        speedText.text = "Speed: " + Mathf.CeilToInt(unicell.Speed);
-        levelText.text = unicell.Level.ToString();
-        if (unicell.isShinyUnicell || unicell.isElderUnicell || unicell.isKingUnicell)
-        {
-            CoinSprite.sprite = SpecialCoin;
-        }
-        else
-        {
-            CoinSprite.sprite = Coin;
-        }
-        if (unicell.Species == Unicell.UnicellSpecies.Orange)
-        {
-            coinText.text = ((Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth)) * 10).ToString();
-        }
-        else
-        {
-            coinText.text = Mathf.RoundToInt(unicell.Damage + unicell.MaxHealth).ToString();
-        }
-        stateText.text = unicell.CurrentState.ToString();
-
-        statPanel.SetActive(true); // Show the panel
-        switch (unicell)
-        {
-            case BlueUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = BlueUnicellCardImage;
-                break;
-            case PinkUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = PinkUnicellCardImage;
-                break;
-            case YellowUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = YellowUnicellCardImage;
-                break;
-            case GreenUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = GreenUnicellCardImage;
-                break;
-            case PurpleUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = PurpleUnicellCardImage;
-                break;
-            case RedUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = RedUnicellCardImage;
-                break;
-            case OrangeUnicell:
-                UnicellCardImage.GetComponent<Image>().sprite = OrangeUnicellCardImage;
-                break;
-        }
+        ShowPanel(unicell);
 
         isStatsLocked = true;
     }
@@ -301,13 +162,12 @@ public class UIManager : MonoBehaviour
         if (!StatPanelTargetUnicell.isPersistent)
         {
             StatPanelTargetUnicell.isPersistent = true;
-
-            UnicellNameInput.interactable = true;
         }
     }
 
     public void OnInputFieldChanged()
     {
+        if (StatPanelTargetUnicell == null) return;
         PlaceHolderText.text = UnicellNameInput.text;
         StatPanelTargetUnicell.UnicellName = UnicellNameInput.text;
     }

@@ -1,5 +1,4 @@
 using TMPro;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -185,9 +184,9 @@ public class BiolabMenuManager : MonoBehaviour
             {
                 RainbowSoulCount.text = economyManager.RainbowSouls.ToString();
             }*/
-        }
 
-        UpdateInfoPanel();
+            UpdateInfoPanel();
+        }
     }
     
     // --- Setter: Set all unlocked states at once (for example, from your saved data) ---
@@ -254,6 +253,7 @@ public class BiolabMenuManager : MonoBehaviour
         if (!BiolabPanel.gameObject.activeSelf)
         {
             BiolabPanel.SetActive(true);
+            if (SelectedBioUpgradeSelection == BioUpgradeSelection.Default) OnBioUpgradeDMGButtonClicked(); // Never opens empty
             LogicUpdate();
 
             //UpdateInfoPanel();
@@ -364,7 +364,7 @@ public class BiolabMenuManager : MonoBehaviour
                 if (!isBioDamageUnlocked)
                 {
                     InfoPanelPreview.text = "Locked -> Unlocked";
-                    PurchaseBioUpgradeButton.interactable = true;
+                    PurchaseBioUpgradeButton.interactable = economyManager.BioUpgradeDMGPurchaseEligible();
                 }
                 else
                 {
@@ -388,7 +388,7 @@ public class BiolabMenuManager : MonoBehaviour
                 if (!isBioMaxHealthUnlocked)
                 {
                     InfoPanelPreview.text = "Locked -> Unlocked";
-                    PurchaseBioUpgradeButton.interactable = true;
+                    PurchaseBioUpgradeButton.interactable = economyManager.BioUpgradeMaxHPPurchaseEligible();
                 }
                 else
                 {
@@ -412,7 +412,7 @@ public class BiolabMenuManager : MonoBehaviour
                 if (!isBioSpawnLevelUnlocked)
                 {
                     InfoPanelPreview.text = "Locked -> Unlocked";
-                    PurchaseBioUpgradeButton.interactable = true;
+                    PurchaseBioUpgradeButton.interactable = economyManager.BioUpgradeSpawnLvPurchaseEligible();
                 }
                 else
                 {
@@ -436,7 +436,7 @@ public class BiolabMenuManager : MonoBehaviour
                 if (!isBioElderUnlocked)
                 {
                     InfoPanelPreview.text = "Locked -> Unlocked";
-                    PurchaseBioUpgradeButton.interactable = true;
+                    PurchaseBioUpgradeButton.interactable = economyManager.BioUpgradeElderPurchaseEligible();
                 }
                 else
                 {
@@ -460,7 +460,7 @@ public class BiolabMenuManager : MonoBehaviour
                 if (!isBioShinyUnlocked)
                 {
                     InfoPanelPreview.text = "Locked -> Unlocked";
-                    PurchaseBioUpgradeButton.interactable = true;
+                    PurchaseBioUpgradeButton.interactable = economyManager.BioUpgradeShinyPurchaseEligible();
                 }
                 else
                 {
@@ -484,7 +484,7 @@ public class BiolabMenuManager : MonoBehaviour
                 if (!isBioKingUnlocked)
                 {
                     InfoPanelPreview.text = "Locked -> Unlocked";
-                    PurchaseBioUpgradeButton.interactable = true;
+                    PurchaseBioUpgradeButton.interactable = economyManager.BioUpgradeKingPurchaseEligible();
                 }
                 else
                 {
