@@ -18,6 +18,15 @@ public class TargetEnvironmentSizeManager : MonoBehaviour
     void Start()
     {
         EnvironmentTimer = 0;
+        GetComponent<SpriteRenderer>().enabled = false; // Its colour is clear, but it would still be drawn
+    }
+
+    /// The size a dish of this many settles at.
+    public void Suit(int population)
+    {
+        float side = Mathf.Sqrt(population * UnitsSquaredPerUnicell / (16 * 9));
+        transform.localScale = new Vector3(side, side, 1);
+        GrowthRate = 0;
     }
 
     private void Update()
@@ -37,7 +46,7 @@ public class TargetEnvironmentSizeManager : MonoBehaviour
 
     void EnvironmentLogicUpdate()
     {
-        UnicellPopulation = BlueUnicells.childCount + PinkUnicells.childCount + YellowUnicells.childCount;
+        UnicellPopulation = BlueUnicells.childCount + PinkUnicells.childCount + YellowUnicells.childCount + EntityManager.Instance.WildAlive;
         UnitCount = Mathf.FloorToInt(((16 * transform.localScale.x) * (9 * transform.localScale.y)) / UnitsSquaredPerUnicell);
 
         if (UnitCount < UnicellPopulation)

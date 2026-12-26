@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public class EconomyManager : MonoBehaviour
@@ -131,19 +130,37 @@ public class EconomyManager : MonoBehaviour
         UpgradeOrangeElderCost = UpgradeOrangeShinyCost = UpgradeOrangeKingCost = 10;
 
         LoadData();
-        InvokeRepeating("SaveData", 60, 60);
+        loaded = true;
+        InvokeRepeating("SaveData", 10, 10);
+        Web.Held += SaveData;
         
         Invoke("UpdateSoulTextCall", 0.25f);
     }
 
-    void Update()
+    // Saved as soon as something is bought, every ten seconds, and whenever the page stops the game
+    private bool loaded, changed;
+
+    void LateUpdate()
     {
-        if (Input.GetKeyDown(KeyCode.Home) && Input.GetKeyDown(KeyCode.F3))
-        {
-            ResetData();
-        }
+        if (!changed) return;
+        changed = false;
+        SaveData();
     }
-    
+
+    void OnDestroy()
+    {
+        Web.Held -= SaveData;
+    }
+
+    /// Forgets the colony. The scene has to be loaded again afterwards.
+    public void StartOver()
+    {
+        loaded = false; // Nothing may write the old colony back
+        File.Delete(SavePath);
+    }
+
+    private static string SavePath => Application.persistentDataPath + "/economySave.json";
+
     void OnApplicationQuit()
     {
         // Save data when the application quits.
@@ -153,6 +170,8 @@ public class EconomyManager : MonoBehaviour
     // --- Save Data ---
     public void SaveData()
     {
+        if (!loaded) return;
+
         EconomyData data = new EconomyData();
         data.UniCoins = this.UniCoins;
         data.SpecialUniCoins = this.SpecialUniCoins;
@@ -300,25 +319,26 @@ public class EconomyManager : MonoBehaviour
 
 
         
-        // Convert our data to JSON (the second parameter 'true' is for pretty printing)
-        string json = JsonUtility.ToJson(data, true);
+        // Convert our data to JSON 
+        string json = JsonUtility.ToJson(data);
         
         // Write the JSON string to a file.
-        string path = Application.persistentDataPath + "/economySave.json";
-        File.WriteAllText(path, json);
-        
-        Debug.Log("Saved Economy Data to: " + path);
+        File.WriteAllText(SavePath, json);
     }
     
     // --- Load Data ---
     public void LoadData()
     {
-        string path = Application.persistentDataPath + "/economySave.json";
+        string path = SavePath;
+        EconomyData data = null;
         if (File.Exists(path))
         {
-            string json = File.ReadAllText(path);
-            EconomyData data = JsonUtility.FromJson<EconomyData>(json);
-            
+            // A save cut short by a closing browser shouldn't stop the game from starting
+            try { data = JsonUtility.FromJson<EconomyData>(File.ReadAllText(path)); }
+            catch (ArgumentException) { Debug.LogWarning("The save couldn't be read: " + path); }
+        }
+        if (data != null)
+        {
             this.UniCoins = data.UniCoins;
             this.SpecialUniCoins = data.SpecialUniCoins;
             
@@ -468,65 +488,9 @@ public class EconomyManager : MonoBehaviour
             EntityManager.Instance.OrangeKingStatMultiplier = data.OrangeKingStatMultiplier;
 
             
-            Debug.Log("Loaded Economy Data from: " + path);
             // You can update any UI elements here if necessary.
             TextManager.Instance.UpdateSoulText(BlueSouls, PinkSouls);
-            infoPanelManager.OnCloseInfoPanel();
         }
-        else
-        {
-            Debug.Log("Save file not found at: " + path);
-        }
-    }
-    
-    /// <summary>
-    /// Resets all economy values to their default state and saves the default data.
-    /// </summary>
-    public void ResetData()
-    {
-        UniCoins = 50;
-        BlueSouls = PinkSouls = YellowSouls = GreenSouls = PurpleSouls = RedSouls = OrangeSouls = 0;
-        
-        UnlockNewUnicellCost = 10;
-        UnlockOrangeUnicellCost = 10000;
-        
-        TargetBlueUnicellPopulation = TargetPinkUnicellPopulation = TargetYellowUnicellPopulation =
-            TargetGreenUnicellPopulation = TargetPurpleUnicellPopulation = TargetRedUnicellPopulation =
-            TargetOrangeUnicellPopulation = 0;
-        
-        BioUpgradeEvoCost = 10;
-        
-        UpgradeBlueDMGCost = UpgradeBlueMaxHPCost = UpgradeBlueSpawnLvCost =
-            UpgradeBlueElderCost = UpgradeBlueShinyCost = UpgradeBlueKingCost = 10;
-        
-        UpgradePinkDMGCost = UpgradePinkMaxHPCost = UpgradePinkSpawnLvCost =
-            UpgradePinkElderCost = UpgradePinkShinyCost = UpgradePinkKingCost = 10;
-        
-        UpgradeYellowDMGCost = UpgradeYellowMaxHPCost = UpgradeYellowSpawnLvCost =
-            UpgradeYellowElderCost = UpgradeYellowShinyCost = UpgradeYellowKingCost = 10;
-        
-        UpgradeGreenDMGCost = UpgradeGreenMaxHPCost = UpgradeGreenSpawnLvCost =
-            UpgradeGreenElderCost = UpgradeGreenShinyCost = UpgradeGreenKingCost = 10;
-        
-        UpgradePurpleDMGCost = UpgradePurpleMaxHPCost = UpgradePurpleSpawnLvCost =
-            UpgradePurpleElderCost = UpgradePurpleShinyCost = UpgradePurpleKingCost = 10;
-        
-        UpgradeRedDMGCost = UpgradeRedMaxHPCost = UpgradeRedSpawnLvCost =
-            UpgradeRedElderCost = UpgradeRedShinyCost = UpgradeRedKingCost = 10;
-        
-        UpgradeOrangeDMGCost = UpgradeOrangeMaxHPCost = UpgradeOrangeSpawnLvCost =
-            UpgradeOrangeElderCost = UpgradeOrangeShinyCost = UpgradeOrangeKingCost = 10;
-        
-        // Reset flags via other managers.
-        purchasePanelManager.ResetUnlocks();
-        //upgradeMenuManager.ResetUnlocks();
-        biolabMenuManager.SetUnlockedStates(false, false, false, false, false, false);
-        
-        TextManager.Instance.UpdateSoulText(BlueSouls, PinkSouls);
-        Debug.Log("Economy data has been reset to default.");
-        
-        // Save the default state.
-        SaveData();
     }
     
     void UpdateSoulTextCall()
@@ -545,6 +509,21 @@ public class EconomyManager : MonoBehaviour
              + TargetOrangeUnicellPopulation;
     }
 
+    /// The number bought of one species, counted in the order of Unicell.UnicellSpecies.
+    public int TargetUnicellPopulation(int species)
+    {
+        switch (species)
+        {
+            case 0: return TargetBlueUnicellPopulation;
+            case 1: return TargetPinkUnicellPopulation;
+            case 2: return TargetYellowUnicellPopulation;
+            case 3: return TargetGreenUnicellPopulation;
+            case 4: return TargetPurpleUnicellPopulation;
+            case 5: return TargetRedUnicellPopulation;
+            default: return TargetOrangeUnicellPopulation;
+        }
+    }
+
     public void UpdateSouls(int blueSouls, int pinkSouls)
     {
         // Using System.Math.Floor ensures the value remains a double before converting to long.
@@ -555,6 +534,7 @@ public class EconomyManager : MonoBehaviour
 
     public void SpendUnicell(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -591,34 +571,40 @@ public class EconomyManager : MonoBehaviour
 
     public void SpendNewUnicellUnlock()
     {
+        changed = true;
         UniCoins -= UnlockNewUnicellCost;
         UnlockNewUnicellCost *= 10;
     }
     public void SpendOrangeUnicellUnlock()
     {
+        changed = true;
         SpecialUniCoins -= UnlockOrangeUnicellCost;
     }
 
     public void SpendDMGBioUpgrade()
     {
+        changed = true;
         BlueSouls -= BioUpgradeEvoCost;
         PinkSouls -= BioUpgradeEvoCost;
         BioUpgradeEvoCost *= 3;
     }
     public void SpendMaxHPBioUpgrade()
     {
+        changed = true;
         BlueSouls -= BioUpgradeEvoCost;
         YellowSouls -= BioUpgradeEvoCost;
         BioUpgradeEvoCost *= 3;
     }
     public void SpendSpawnLvBioUpgrade()
     {
+        changed = true;
         PinkSouls -= BioUpgradeEvoCost;
         YellowSouls -= BioUpgradeEvoCost;
         BioUpgradeEvoCost *= 3;
     }
     public void SpendElderBioUpgrade()
     {
+        changed = true;
         BlueSouls -= BioUpgradeEvoCost;
         PinkSouls -= BioUpgradeEvoCost;
         YellowSouls -= BioUpgradeEvoCost;
@@ -627,6 +613,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendShinyBioUpgrade()
     {
+        changed = true;
         BlueSouls -= BioUpgradeEvoCost;
         PinkSouls -= BioUpgradeEvoCost;
         YellowSouls -= BioUpgradeEvoCost;
@@ -635,6 +622,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendKingBioUpgrade()
     {
+        changed = true;
         BlueSouls -= BioUpgradeEvoCost;
         PinkSouls -= BioUpgradeEvoCost;
         YellowSouls -= BioUpgradeEvoCost;
@@ -644,6 +632,7 @@ public class EconomyManager : MonoBehaviour
 
     public void SpendDMGUpgrade(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -681,6 +670,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendMaxHPUpgrade(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -718,6 +708,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendSpawnLvUpgrade(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -755,6 +746,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendElderUpgrade(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -792,6 +784,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendShinyUpgrade(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -829,6 +822,7 @@ public class EconomyManager : MonoBehaviour
     }
     public void SpendKingUpgrade(string UnicellType)
     {
+        changed = true;
         switch (UnicellType)
         {
             case "Blue":
@@ -867,35 +861,28 @@ public class EconomyManager : MonoBehaviour
 
     public void GrantCurrenciesOnUnicellDeath(Unicell unicell)
     {
+        if (unicell.isWild) return;
+
+        // Use Math.Round and cast to long so the result stays in the long range
+        long value = (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
+        if (unicell.Species == Unicell.UnicellSpecies.Orange) value *= 10;
+        value = Whole(value * (double)entityManager.StandsFor(unicell));
+
         if (unicell.isElderUnicell || unicell.isShinyUnicell || unicell.isKingUnicell)
         {
-            if (unicell.Species != Unicell.UnicellSpecies.Orange)
-            {
-                // Use Math.Round and cast to long so the result stays in the long range
-                SpecialUniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
-            }
-            else
-            {
-                for (int i = 0; i < 10; i++)
-                {
-                    SpecialUniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
-                }
-            }
+            SpecialUniCoins += value;
         }
         else
         {
-            if (unicell.Species != Unicell.UnicellSpecies.Orange)
-            {
-                UniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
-            }
-            else
-            {
-                for (int i = 0; i < 10; i++)
-                {
-                    UniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
-                }
-            }
+            UniCoins += value;
         }
+    }
+
+    // Rounds up or down by chance, so that a third comes to one in three
+    private static long Whole(double number)
+    {
+        long whole = (long)number;
+        return UnityEngine.Random.value < number - whole ? whole + 1 : whole;
     }
 
     public void IncrementUnicellPopulation(string UnicellType)
@@ -956,28 +943,31 @@ public class EconomyManager : MonoBehaviour
 
     public void IncrementSoul(Unicell UnicellType)
     {
+        if (UnicellType.isWild) return;
+
+        long souls = Whole(entityManager.StandsFor(UnicellType));
         switch (UnicellType)
         {
             case BlueUnicell:
-                BlueSouls++;
+                BlueSouls += souls;
                 break;
             case PinkUnicell:
-                PinkSouls++;
+                PinkSouls += souls;
                 break;
             case YellowUnicell:
-                YellowSouls++;
+                YellowSouls += souls;
                 break;
             case GreenUnicell:
-                GreenSouls++;
+                GreenSouls += souls;
                 break;
             case PurpleUnicell:
-                PurpleSouls++;
+                PurpleSouls += souls;
                 break;
             case RedUnicell:
-                RedSouls++;
+                RedSouls += souls;
                 break;
             case OrangeUnicell:
-                OrangeSouls++;
+                OrangeSouls += souls;
                 break;
             default:
                 Debug.LogError("EconomyManager IncrementSoul() - Unknown UnicellType for target unicell soul incrementation");
@@ -1231,13 +1221,5 @@ public class EconomyManager : MonoBehaviour
                 Debug.LogError("Unknown UnicellType for UnicellCost");
                 return 0;
         }
-    }
-
-    public void DoubleCoins()
-    {
-        if (UniCoins < 1000000000000000000)
-            UniCoins *= 2;
-        else
-            UniCoins = 2000000000000000000;
     }
 }

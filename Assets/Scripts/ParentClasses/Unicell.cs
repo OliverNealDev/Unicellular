@@ -1,6 +1,3 @@
-using System.Net;
-using Unity.Hierarchy;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public class Unicell : MonoBehaviour
@@ -9,7 +6,12 @@ public class Unicell : MonoBehaviour
     public enum UnicellSpecies { Blue, Pink, Yellow, Green, Purple, Red, Orange }
     public UnicellSpecies Species { get; set; }
 
+    // Was in the dish before the player's own. It pays nothing, and stops breeding as the player's colony takes its place.
+    public bool isWild;
+
     // Transforms & Components
+    public Transform Body { get; private set; }
+    public SpriteRenderer Face { get; private set; }
     public Vector3 Position { get; set; }
     public Rigidbody2D Rigidbody { get; set; }
     public float RandomAngularVelocity { get; set; }
@@ -65,7 +67,7 @@ public class Unicell : MonoBehaviour
     // Hungry Variables
     public bool hasFoodTarget { get; set; } // Whether the Unicell has found and picked an eligible food object
     private float findFoodTargetTimer { get; set; } // Timer to check for food
-    [SerializeField] private float findFoodTargetThreshold { get; set; } // Trigger time to check for food
+    private float findFoodTargetThreshold { get; set; } // Trigger time to check for food
     public bool isAtRandomLocation;
     public Vector2 RandomLocation;
     public bool isHungry;
@@ -88,84 +90,46 @@ public class Unicell : MonoBehaviour
     public bool isLabelled;
     public bool labelUpdateRequested;
 
-    // Logic (exceptions to using EntityManager)
-    void OnMouseOver()
+    void Awake()
     {
-        if (!isHovered)
-        {
-            SelectSquareManager.Instance.InstantiateSelectSquare(this);
-            isHovered = true;
-        }
-
-        UIManager.Instance.ShowUnicellStats(this);
-
-        if (Input.GetMouseButtonDown(0))
-        {
-            //isClickedOn = true;
-
-            UIManager.Instance.LockUnicellStats(this);
-            CameraManager.Instance.FollowUnicell(this);
-        }
+        Body = transform;
+        Face = GetComponent<SpriteRenderer>();
     }
 
-    private void OnMouseExit()
-    {
-        isHovered = false;
-
-        UIManager.Instance.HideUnicellStats();
-    }
-
+    // Logic (exceptions to using EntityManager). Pointing at a cell and picking it is in CameraManager.
     void OnCollisionEnter2D(Collision2D collision)
     {
+        Rigidbody2D other = collision.rigidbody;
+        if (!other) return;
+
+        isColliding = true;
         collidingObjectCollision = collision;
-        if (collidingObjectCollision.gameObject.tag == "Unicell")
+
+        if (other.TryGetComponent(out Unicell cell))
         {
-            isColliding = true;
-            collidingUnicellClass = collision.gameObject.GetComponent<Unicell>();
+            collidingUnicellClass = cell;
             isCollisionWithUnicell = true;
 
+            Vector2 direction = (cell.Body.position - Body.position).normalized;
+            float push;
             switch (this)
             {
-                case BlueUnicell:
-                    BlueUnicell blueUnicell = GetComponent<BlueUnicell>();
-                    Vector2 directionB = (collision.transform.position - transform.position).normalized;
-                    if (blueUnicell.isInflateAbilityActive || blueUnicell.InflationCooldown >= blueUnicell.InflationCooldownThreshold || collision.gameObject.GetComponent<Unicell>().Age < 1)
-                    {
-                        collision.rigidbody.linearVelocity += directionB * 15;
-                    }
-                    else
-                    {
-                        collision.rigidbody.linearVelocity += directionB;
-                    }
+                case BlueUnicell blueUnicell:
+                    push = blueUnicell.isInflateAbilityActive || blueUnicell.InflationCooldown >= blueUnicell.InflationCooldownThreshold || cell.Age < 1 ? 15 : 1;
                     break;
                 case PinkUnicell:
-                    PinkUnicell pinkUnicell = GetComponent<PinkUnicell>();
-                    Vector2 directionP = (collision.transform.position - transform.position).normalized;
-
-                    if (Rigidbody.angularVelocity >= 72)
-                    {
-                        collision.rigidbody.linearVelocity += (directionP * 5) * (Rigidbody.angularVelocity / 144); // Up to 5 bonus direction multiplier
-                    }
-                    else
-                    {
-                        collision.rigidbody.linearVelocity += (directionP * 5);
-                    }
-
+                    float spin = Rigidbody.angularVelocity;
+                    push = spin >= 72 ? 5 * (spin / 144) : 5; // Up to 5 bonus direction multiplier
                     break;
                 default:
-                    Unicell Unicell = GetComponent<Unicell>();
-                    Vector2 directionP2 = (collision.transform.position - transform.position).normalized;
-
-                    collision.rigidbody.linearVelocity += (directionP2 * 5);
-
+                    push = 5;
                     break;
             }
+            other.linearVelocity += direction * push;
         }
         else
         {
-            isColliding = true;
-            collidingObjectCollision = collision;
-            collidingFoodClass = collision.gameObject.GetComponent<Food>();
+            other.TryGetComponent(out collidingFoodClass);
             isCollisionWithUnicell = false;
         }
     }

@@ -1,8 +1,6 @@
 using System.Collections.Generic;
-using System.Reflection.Emit;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 public class UnicellLabelManager : MonoBehaviour
 {

@@ -23,14 +23,17 @@ public class TextManager : MonoBehaviour
     private float TextLogicTimerThreshold;
     private float TextLogicTimer;
 
-    private float deltaTime = 0.0f;
+    private long shownPopulation = -1, shownCoins = -1, shownSpecialCoins = -1;
 
     [SerializeField] private EconomyManager economyManager;
 
-    private void Start()
+    private void Awake()
     {
         Instance = this;
+    }
 
+    private void Start()
+    {
         TextLogicTimerThreshold = 1 / TextTickRate;
     }
 
@@ -46,16 +49,19 @@ public class TextManager : MonoBehaviour
 
     void TextLogicUpdate()
     {
-        deltaTime += (Time.unscaledDeltaTime - deltaTime) * 0.1f;
-        float fps = 1.0f / deltaTime;
-        FPSText.text = Mathf.Ceil(fps).ToString() + " FPS";
-
         //long UnicellPopulationLong = BlueUnicellsObject.transform.childCount + PinkUnicellsObject.transform.childCount + YellowUnicellsObject.transform.childCount + GreenUnicellsObject.transform.childCount + PurpleUnicellsObject.transform.childCount + RedUnicellsObject.transform.childCount + OrangeUnicellsObject.transform.childCount;
         
-        UnicellPopulation.text = economyManager.AbbreviateNumber(economyManager.TotaltargetUnicellPopulation());
+        Show(UnicellPopulation, economyManager.TotaltargetUnicellPopulation(), ref shownPopulation);
         //PinkUnicellsPopulation.text = PinkUnicellsObject.transform.childCount.ToString();
-        DNAText.text = economyManager.AbbreviateNumber(economyManager.UniCoins);
-        SpecialDNAText.text = economyManager.AbbreviateNumber(economyManager.SpecialUniCoins);
+        Show(DNAText, economyManager.UniCoins, ref shownCoins);
+        Show(SpecialDNAText, economyManager.SpecialUniCoins, ref shownSpecialCoins);
+    }
+
+    void Show(TextMeshProUGUI text, long number, ref long shown)
+    {
+        if (number == shown) return;
+        shown = number;
+        text.text = economyManager.AbbreviateNumber(number);
     }
 
     public void UpdateSoulText(float BlueSouls, float PinkSouls)

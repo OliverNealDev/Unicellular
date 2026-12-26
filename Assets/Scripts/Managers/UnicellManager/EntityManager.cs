@@ -1,11 +1,6 @@
-using NUnit.Framework;
 using UnityEngine;
 using System.Collections.Generic;
 using static Unicell;
-using Unity.Collections;
-using Unity.Jobs;
-using Unity.VisualScripting;
-using Unity.Entities.UniversalDelegates;
 
 public class EntityManager : MonoBehaviour
 {
@@ -21,13 +16,11 @@ public class EntityManager : MonoBehaviour
     public GameObject purpleUnicellPrefab;
     public GameObject redUnicellPrefab;
     public GameObject orangeUnicellPrefab;
-    private GameObject unicellPrefabType;
 
     [SerializeField] private Sprite AwakeBlueUnicell;
     [SerializeField] private Sprite AwakePinkUnicell; // VAULTED
     [SerializeField] private Sprite AwakeYellowUnicell;
 
-    private Unicell initialUnicell;
 
     // Food Prefabs
     public GameObject blueFoodPrefab;
@@ -74,17 +67,36 @@ public class EntityManager : MonoBehaviour
     [SerializeField] private List<Food> foodList = new List<Food>();
     [SerializeField] private GameObject ExperienceSquarePrefab;
 
-    [SerializeField] private int PregnantBlueUnicells;
-    [SerializeField] private int PregnantPinkUnicells;
-    [SerializeField] private int PregnantYellowUnicells;
-    [SerializeField] private int PregnantGreenUnicells;
-    [SerializeField] private int PregnantPurpleUnicells;
-    [SerializeField] private int PregnantRedUnicells;
-    [SerializeField] private int PregnantOrangeUnicells;
+    // One entry per species, in the order of UnicellSpecies
+    private const int SpeciesCount = 7;
+    private Transform[] homes;
+    private GameObject[] unicellPrefabs;
+    private readonly int[] pregnantUnicells = new int[SpeciesCount];
+    private readonly int[] wantedUnicells = new int[SpeciesCount];
+
+    // Wild cells: the dish has life in it before the player buys any. They pay nothing (see EconomyManager), and as the
+    // player's own colony grows, the ones that die aren't replaced.
+    private int wildCount;
+    private static readonly UnicellSpecies[] wildSpecies = { UnicellSpecies.Blue, UnicellSpecies.Pink, UnicellSpecies.Yellow, UnicellSpecies.Green, UnicellSpecies.Purple, UnicellSpecies.Orange };
+    private Transform wildHome;
+    private readonly int[] wildUnicells = new int[SpeciesCount];
+    private readonly int[] pregnantWildUnicells = new int[SpeciesCount];
+    private float wildBrightness = 1;
+    public int WildAlive => wildHome ? wildHome.childCount : 0;
+
+    // The most of the player's own cells alive at once. Past it each one stands for more than itself, so nothing earned changes.
+    public static int MostAlive = int.MaxValue;
+    public int Alive => unicellList.Count;
+
+    // Reused by every search for neighbours
+    private readonly List<Collider2D> nearby = new List<Collider2D>(64);
+    private ContactFilter2D anything;
     #endregion
 
     // Logic Variables
     #region LogicVariables
+    private float logicTurns;
+    private int logicIndex;
     private float LogicUpdateTimer;
     float LogicUpdateTimerThreshold; // Set this in inspector
     [SerializeField] float LogicTickRate;
@@ -186,6 +198,16 @@ public class EntityManager : MonoBehaviour
     void Awake()
     {
         Instance = this;
+
+        homes = new Transform[]
+        {
+            BlueUnicellsGameObject.transform, PinkUnicellsGameObject.transform, YellowUnicellsGameObject.transform, GreenUnicellsGameObject.transform,
+            PurpleUnicellsGameObject.transform, RedUnicellsGameObject.transform, OrangeUnicellsGameObject.transform
+        };
+        unicellPrefabs = new GameObject[] { blueUnicellPrefab, pinkUnicellPrefab, yellowUnicellPrefab, greenUnicellPrefab, purpleUnicellPrefab, redUnicellPrefab, orangeUnicellPrefab };
+        wildHome = new GameObject("WildUnicells").transform;
+        wildHome.SetParent(homes[0].parent, false);
+        anything = ContactFilter2D.noFilter;
     }
     void Start()
     {
@@ -194,11 +216,17 @@ public class EntityManager : MonoBehaviour
     }
     void Update()
     {
+        // Each cell acts twenty times a second. They take turns, so that every frame has the same share of the work
+        logicTurns = Mathf.Min(logicTurns + unicellList.Count * LogicTickRate * Time.deltaTime, unicellList.Count);
+        int turns = (int)logicTurns;
+        logicTurns -= turns;
+        UnicellLogicUpdate(turns);
+
         LogicUpdateTimer += Time.deltaTime;
         if (LogicUpdateTimer > LogicUpdateTimerThreshold)
         {
             LogicUpdateTimer -= LogicUpdateTimerThreshold;
-            LogicUpdate();
+            FoodLogicUpdate();
         }
 
         SlowLogicUpdateTimer += Time.deltaTime;
@@ -211,7 +239,19 @@ public class EntityManager : MonoBehaviour
 
             CheckUnicellsForHunger();
         }
+
+        // The wild ones step back once the player has cells of their own, so it's clear whose are whose
+        float brightness = economyManager.TotaltargetUnicellPopulation() > 0 ? 0.6f : 1f;
+        if (wildBrightness != brightness)
+        {
+            wildBrightness = Mathf.MoveTowards(wildBrightness, brightness, Time.deltaTime);
+            for (int i = 0; i < unicellList.Count; i++)
+            {
+                if (unicellList[i].isWild) unicellList[i].Face.color = WildColour;
+            }
+        }
     }
+    private Color WildColour => new Color(wildBrightness, wildBrightness, wildBrightness, 1);
     void FixedUpdate()
     {
         if (!isProximityUpdateComplete)
@@ -219,50 +259,17 @@ public class EntityManager : MonoBehaviour
             ProximityBatchUpdate();
         }
 
-        foreach (Unicell unicell in unicellList)
+        float tick = 1 / LogicTickRate;
+        for (int i = 0; i < unicellList.Count; i++)
         {
-            switch (unicell)
-            {
-                case BlueUnicell:
-                    BlueUnicell blueUnicell = unicell.GetComponent<BlueUnicell>();
-                    blueUnicell.InflationCooldown += 1 / LogicTickRate;
-                    if (blueUnicell.isInflateAbilityActive)
-                    {
-                        InflationAbilityLogicUpdate(blueUnicell);
-                    }
-                    break;
-                case PinkUnicell:
-                    // Pink Unicell Fixed Update Logic
-                    break;
-                case YellowUnicell:
-                    // Yellow Unicell Fixed Update Logic
-                    break;
-                case GreenUnicell:
-                    // Yellow Unicell Fixed Update Logic
-                    break;
-                case PurpleUnicell:
-                    // Yellow Unicell Fixed Update Logic
-                    break;
-                case RedUnicell:
-                    // Yellow Unicell Fixed Update Logic
-                    break;
-                case OrangeUnicell:
-                    // Yellow Unicell Fixed Update Logic
-                    break;
-                default:
-                    Debug.LogError("EntityManager FixedUpdate() - Unknown Unicell Type");
-                    break;
-            }
+            Unicell unicell = unicellList[i];
 
-            if (unicell.isLookingAtSomething)
+            if (unicell is BlueUnicell blueUnicell)
             {
-                switch (unicell)
+                blueUnicell.InflationCooldown += tick;
+                if (blueUnicell.isInflateAbilityActive)
                 {
-                    case PinkUnicell:
-                        break;
-                    default:
-                        unicell.transform.right = unicell.LookingAtTarget;
-                        break;
+                    InflationAbilityLogicUpdate(blueUnicell);
                 }
             }
         }
@@ -270,50 +277,29 @@ public class EntityManager : MonoBehaviour
 
     /*void GrowAsBaby(Unicell unicell)
     {
-        unicell.transform.localScale = new Vector2(
-            unicell.transform.localScale.x + unicell.BaseScale.x / 2000f, 
-            unicell.transform.localScale.y + unicell.BaseScale.y / 2000f);
-        if (unicell.transform.localScale.x >= unicell.BaseScale.x)
+        unicell.Body.localScale = new Vector2(
+            unicell.Body.localScale.x + unicell.BaseScale.x / 2000f, 
+            unicell.Body.localScale.y + unicell.BaseScale.y / 2000f);
+        if (unicell.Body.localScale.x >= unicell.BaseScale.x)
         {
-            unicell.transform.localScale = unicell.BaseScale;
+            unicell.Body.localScale = unicell.BaseScale;
             unicell.isBaby = false;
             switch (unicell)
             {
                 case BlueUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = AwakeBlueUnicell; break;
+                    unicell.Face.sprite = AwakeBlueUnicell; break;
                 case PinkUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = AwakePinkUnicell; break;
+                    unicell.Face.sprite = AwakePinkUnicell; break;
                 case YellowUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = AwakeYellowUnicell; break;
+                    unicell.Face.sprite = AwakeYellowUnicell; break;
             }
         }
     }*/
-    void LogicUpdate()
-    {
-        UnicellLogicUpdate();
-        FoodLogicUpdate();
-
-        // To prevent modifying unicellList<> during the UnicellUpdate() process for all Unicells,
-        // new and dead unicells must not be added or removed until AFTER processing all current unicells is complete.
-
-        // Add new unicells
-        /*foreach (Unicell newUnicell in unicellsToAdd)
-        {
-            unicellList.Add(newUnicell);
-        }
-        unicellsToAdd.Clear();
-
-        // Remove dead unicells
-        foreach (Unicell deadUnicell in unicellsToRemove)
-        {
-            unicellList.Remove(deadUnicell);
-        }
-        unicellsToRemove.Clear();*/
-    }
     void ProximityBatchUpdate()
     {
         // Determines end index for this batch
-        int endIndex = Mathf.Min(currentIndex + ProximityBatchSize, unicellList.Count);
+        int batch = Mathf.Min(ProximityBatchSize, Mathf.CeilToInt(unicellList.Count * Time.fixedDeltaTime / SlowLogicUpdateTimerThreshold)); // No more than it takes to get round in time
+        int endIndex = Mathf.Min(currentIndex + batch, unicellList.Count);
 
        
             // Updates the batch of unicells
@@ -324,7 +310,7 @@ public class EntityManager : MonoBehaviour
             if (unicell.BaseScale.x < 2)
             {
                 unicell.BaseScale = new Vector2(unicell.BaseScale.x + 0.001f, unicell.BaseScale.y + 0.001f);
-                unicell.transform.localScale = new Vector2(unicell.transform.localScale.x + 0.001f, unicell.transform.localScale.y + 0.001f);
+                unicell.Body.localScale = new Vector2(unicell.Body.localScale.x + 0.001f, unicell.Body.localScale.y + 0.001f);
                 unicell.PregnantScaleThreshold = unicell.BaseScale * 2; 
                 if (unicell is BlueUnicell)
                 {
@@ -333,21 +319,12 @@ public class EntityManager : MonoBehaviour
                 }
             }
 
-            if (unicell.CurrentState == UnicellState.Hungry)
+            FindNearest(unicell, unicell.CurrentState == UnicellState.Hungry, out Food NewNearestFood, out Unicell NewNearestUnicell);
+            if (NewNearestFood != null)
             {
-                Food NewNearestFood = FindNearestFood(unicell, unicell.ProximityRadius);
-                if ((
-                    unicellList[i].NearestFood == null && NewNearestFood != null) || (
-                    NewNearestFood != null && NewNearestFood != unicell.NearestFood))
-                {
-                    unicell.NearestFood = NewNearestFood;
-                }
+                unicell.NearestFood = NewNearestFood;
             }
-
-            Unicell NewNearestUnicell = FindNearestUnicell(unicell, unicellList[i].ProximityRadius);
-            if ((
-                unicell.NearestUnicell == null && NewNearestUnicell != null) || (
-                NewNearestUnicell != null && NewNearestUnicell != unicell.NearestUnicell))
+            if (NewNearestUnicell != null)
             {
                 unicell.NearestUnicell = NewNearestUnicell;
             }
@@ -367,131 +344,39 @@ public class EntityManager : MonoBehaviour
     }
     void SlowLogicUpdate()
     {
-        PregnantBlueUnicells = 0;
-        PregnantPinkUnicells = 0;
-        PregnantYellowUnicells = 0;
-        PregnantGreenUnicells = 0;
-        PregnantPurpleUnicells = 0;
-        PregnantRedUnicells = 0;
-        PregnantOrangeUnicells = 0;
+        System.Array.Clear(pregnantUnicells, 0, SpeciesCount);
+        System.Array.Clear(pregnantWildUnicells, 0, SpeciesCount);
+        System.Array.Clear(wildUnicells, 0, SpeciesCount);
+
+        for (int s = 0; s < SpeciesCount; s++)
+        {
+            wantedUnicells[s] = AliveUnicells(s);
+        }
+        int wantedWild = Mathf.CeilToInt(Mathf.Max(0, wildCount - economyManager.TotaltargetUnicellPopulation()) / (float)wildSpecies.Length);
+        for (int i = 0; i < unicellList.Count; i++)
+        {
+            if (unicellList[i].isWild) wildUnicells[(int)unicellList[i].Species]++;
+        }
 
         for (int i = 0; i < unicellList.Count; i++)
         {
             Unicell unicell = unicellList[i];
+            int s = (int)unicell.Species;
+            int[] pregnant = unicell.isWild ? pregnantWildUnicells : pregnantUnicells;
+            int population = unicell.isWild ? wildUnicells[s] : homes[s].childCount;
 
-            switch (unicell)
+            if (unicell.isPregnant)
             {
-                case BlueUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantBlueUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (BlueUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                case PinkUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantPinkUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (PinkUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                case YellowUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantYellowUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (YellowUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                case GreenUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantGreenUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (GreenUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                case PurpleUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantPurpleUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (PurpleUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                case RedUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantRedUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (RedUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                case OrangeUnicell:
-                    if (unicell.isPregnant)
-                    {
-                        PregnantOrangeUnicells++;
-                    }
-                    unicell.PregnantTimerThreshold = 0.1f * (OrangeUnicellsGameObject.transform.childCount / 32f);
-                    break;
-                default:
-                    Debug.LogError("Entity Manager SlowLogicUpdate() - Unknown Unicell type for pregnancy check");
-                    break;
+                pregnant[s]++;
             }
-
+            unicell.PregnantTimerThreshold = 0.1f * (population / 32f);
 
             if (unicell.PregnantTimer >= unicell.PregnantTimerThreshold && !unicell.isPregnant) // Needs changed to be pregnant X time after either birth or gave birth - ok
             {
-                switch (unicell)
+                if ((unicell.isWild ? wantedWild : wantedUnicells[s]) > population + pregnant[s])
                 {
-                    case BlueUnicell:
-                        if (economyManager.TargetBlueUnicellPopulation > BlueUnicellsGameObject.transform.childCount + PregnantBlueUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantBlueUnicells++;
-                        }
-                        break;
-                    case PinkUnicell:
-                        if (economyManager.TargetPinkUnicellPopulation > PinkUnicellsGameObject.transform.childCount + PregnantPinkUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantPinkUnicells++;
-                        }
-                        break;
-                    case YellowUnicell:
-                        if (economyManager.TargetYellowUnicellPopulation > YellowUnicellsGameObject.transform.childCount + PregnantYellowUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantYellowUnicells++;
-                        }
-                        break;
-                    case GreenUnicell:
-                        if (economyManager.TargetGreenUnicellPopulation > GreenUnicellsGameObject.transform.childCount + PregnantGreenUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantGreenUnicells++;
-                        }
-                        break;
-                    case PurpleUnicell:
-                        if (economyManager.TargetPurpleUnicellPopulation > PurpleUnicellsGameObject.transform.childCount + PregnantPurpleUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantPurpleUnicells++;
-                        }
-                        break;
-                    case RedUnicell:
-                        if (economyManager.TargetRedUnicellPopulation > RedUnicellsGameObject.transform.childCount + PregnantRedUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantRedUnicells++;
-                        }
-                        break;
-                    case OrangeUnicell:
-                        if (economyManager.TargetOrangeUnicellPopulation > OrangeUnicellsGameObject.transform.childCount + PregnantOrangeUnicells)
-                        {
-                            unicell.isPregnant = true;
-                            PregnantOrangeUnicells++;
-                        }
-                        break;
-                    default:
-                        Debug.LogError("EntityManager SlowLogicUpdate() - Unknown UnicellType for Pregnent checker");
-                        break;
+                    unicell.isPregnant = true;
+                    pregnant[s]++;
                 }
             }
 
@@ -504,59 +389,16 @@ public class EntityManager : MonoBehaviour
 
         }
 
-        // Other Logic
-
-        if (BlueUnicellsGameObject.transform.childCount < 1 && economyManager.TargetBlueUnicellPopulation > 0)
+        // The first of each species comes from nowhere, and the rest from it
+        for (int s = 0; s < SpeciesCount; s++)
         {
-            if (BlueUnicellsGameObject.transform.childCount < economyManager.TargetBlueUnicellPopulation)
+            if (homes[s].childCount < 1 && wantedUnicells[s] > 0)
             {
-                SpawnUnicells(UnicellSpecies.Blue, 1);
-            }
-        }
-        if (PinkUnicellsGameObject.transform.childCount < 1 && economyManager.TargetPinkUnicellPopulation > 0)
-        {
-            if (PinkUnicellsGameObject.transform.childCount < economyManager.TargetPinkUnicellPopulation)
-            {
-                SpawnUnicells(UnicellSpecies.Pink, 1);
-            }
-        }
-        if (YellowUnicellsGameObject.transform.childCount < 1 && economyManager.TargetYellowUnicellPopulation > 0)
-        {
-            if (YellowUnicellsGameObject.transform.childCount < economyManager.TargetYellowUnicellPopulation)
-            {
-                SpawnUnicells(UnicellSpecies.Yellow, 1);
-            }
-        }
-        if (GreenUnicellsGameObject.transform.childCount < 1 && economyManager.TargetGreenUnicellPopulation > 0)
-        {
-            if (GreenUnicellsGameObject.transform.childCount < economyManager.TargetGreenUnicellPopulation)
-            {
-                SpawnUnicells(UnicellSpecies.Green, 1);
-            }
-        }
-        if (PurpleUnicellsGameObject.transform.childCount < 1 && economyManager.TargetPurpleUnicellPopulation > 0)
-        {
-            if (PurpleUnicellsGameObject.transform.childCount < economyManager.TargetPurpleUnicellPopulation)
-            {
-                SpawnUnicells(UnicellSpecies.Purple, 1);
-            }
-        }
-        if (RedUnicellsGameObject.transform.childCount < 1 && economyManager.TargetRedUnicellPopulation > 0)
-        {
-            if (RedUnicellsGameObject.transform.childCount < economyManager.TargetRedUnicellPopulation)
-            {
-                SpawnUnicells(UnicellSpecies.Red, 1);
-            }
-        }
-        if (OrangeUnicellsGameObject.transform.childCount < 1 && economyManager.TargetOrangeUnicellPopulation > 0)
-        {
-            if (OrangeUnicellsGameObject.transform.childCount < economyManager.TargetOrangeUnicellPopulation)
-            {
-                SpawnUnicells(UnicellSpecies.Orange, 1);
+                SpawnUnicells((UnicellSpecies)s, 1);
             }
         }
 
-        FoodEntityCountCapacity = unicellList.Count;
+        FoodEntityCountCapacity = unicellList.Count / 2;
 
         // Removes food when food count goes above unicell population count for performance reasons. Despawns oldest food first.
         if (foodList.Count > FoodEntityCountCapacity)
@@ -567,19 +409,30 @@ public class EntityManager : MonoBehaviour
             }
         }
     }
-    void UnicellLogicUpdate()
+    void UnicellLogicUpdate(int turns)
     {
-        for (int i = unicellList.Count - 1; i >= 0; i--)
+        for (int turn = 0; turn < turns && unicellList.Count > 0; turn++)
         {
-            Unicell unicell = unicellList[i];
+            // Backwards, so that a death only moves cells that have had their turn
+            logicIndex--;
+            if (logicIndex < 0 || logicIndex >= unicellList.Count) logicIndex = unicellList.Count - 1;
+            Unicell unicell = unicellList[logicIndex];
             if (unicell.Hunger <= 0 || unicell.CurrentHealth <= 0 || unicell.IsDead)
             {
                 HandleUnicellDeath(unicell);
+                unicellList.RemoveAt(logicIndex);
+                Destroy(unicell.gameObject);
+                continue;
             }
             else
             {
                 unicell.Age += 1 / LogicTickRate;
                 StateLogicUpdate(unicell);
+                if (unicell.isLookingAtSomething && !(unicell is PinkUnicell))
+                {
+                    unicell.Rigidbody.rotation = Mathf.Atan2(unicell.LookingAtTarget.y, unicell.LookingAtTarget.x) * Mathf.Rad2Deg;
+                    unicell.Rigidbody.angularVelocity = 0;
+                }
                 if (unicell.isPregnant)
                 {
                     UnicellPregnantUpdate(unicell);
@@ -603,27 +456,23 @@ public class EntityManager : MonoBehaviour
         {
             Food food = foodList[i];
 
+            // Food used to be nudged along here, too slowly to see, which kept every crumb awake in the physics
             if (food.isDead)
             {
-                UnregisterFood(food);
-                Destroy (food.gameObject);
-            }
-            else
-            {
-                food.Rigidbody.angularVelocity += food.RandomAngularVelocity * (1 / LogicTickRate);
-                food.Rigidbody.linearVelocity += food.RandomLinearVelocity * (1 / LogicTickRate);
+                foodList.RemoveAt(i);
+                Destroy(food.gameObject);
             }
         }
     }
     void UnicellPregnantUpdate(Unicell unicell)
     {
-        unicell.transform.localScale = new Vector2(
-                    unicell.transform.localScale.x + (2f / LogicTickRate),
-                    unicell.transform.localScale.y + (2f / LogicTickRate));
-        if (unicell.transform.localScale.x >= unicell.PregnantScaleThreshold.x)
+        unicell.Body.localScale = new Vector2(
+                    unicell.Body.localScale.x + (2f / LogicTickRate),
+                    unicell.Body.localScale.y + (2f / LogicTickRate));
+        if (unicell.Body.localScale.x >= unicell.PregnantScaleThreshold.x)
         {
             HandleReproduction(unicell);
-            unicell.transform.localScale = unicell.BaseScale;
+            unicell.Body.localScale = unicell.BaseScale;
             unicell.PregnantTimer = 0;
             unicell.isPregnant = false;
 
@@ -639,20 +488,20 @@ public class EntityManager : MonoBehaviour
     {
         if (blueUnicell.isInflating)
         {
-            blueUnicell.transform.localScale = new Vector2(blueUnicell.transform.localScale.x + ((1f / 50f) * 20f), blueUnicell.transform.localScale.y + ((1f / 50f) * 20f));
-            if (blueUnicell.transform.localScale.x > blueUnicell.InflationScale.x)
+            blueUnicell.Body.localScale = new Vector2(blueUnicell.Body.localScale.x + ((1f / 50f) * 20f), blueUnicell.Body.localScale.y + ((1f / 50f) * 20f));
+            if (blueUnicell.Body.localScale.x > blueUnicell.InflationScale.x)
             {
                 blueUnicell.isInflating = false;
-                blueUnicell.transform.localScale = new Vector2(blueUnicell.InflationScale.x, blueUnicell.InflationScale.y);
+                blueUnicell.Body.localScale = new Vector2(blueUnicell.InflationScale.x, blueUnicell.InflationScale.y);
             }
         }
         else
         {
-            blueUnicell.transform.localScale = new Vector2(blueUnicell.transform.localScale.x - ((1f / 50f) * 4f), blueUnicell.transform.localScale.y - ((1f / 50f) * 4f));
-            if (blueUnicell.transform.localScale.x < blueUnicell.BaseScale.x)
+            blueUnicell.Body.localScale = new Vector2(blueUnicell.Body.localScale.x - ((1f / 50f) * 4f), blueUnicell.Body.localScale.y - ((1f / 50f) * 4f));
+            if (blueUnicell.Body.localScale.x < blueUnicell.BaseScale.x)
             {
                 blueUnicell.isInflateAbilityActive = false;
-                blueUnicell.transform.localScale = new Vector2(blueUnicell.BaseScale.x, blueUnicell.BaseScale.y);
+                blueUnicell.Body.localScale = new Vector2(blueUnicell.BaseScale.x, blueUnicell.BaseScale.y);
             }
         }
     }
@@ -686,7 +535,7 @@ public class EntityManager : MonoBehaviour
         unicell.isLookingAtSomething = false;
         unicell.CurrentState = newState; StateEnter(unicell);
 
-        if (UIManager.Instance.StatPanelTargetUnicell == unicell)
+        if (ReferenceEquals(UIManager.Instance.StatPanelTargetUnicell, unicell))
         {
             UIManager.Instance.ShowUnicellStats(unicell);
         }
@@ -720,7 +569,7 @@ public class EntityManager : MonoBehaviour
                 // If nearest Unicell is null, attempt to find a new nearest Unicell to fight, otherwise change state
                 if (unicell.NearestUnicell == null)
                 {
-                    var Unicell = FindNearestUnicell(unicell, unicell.ProximityRadius);
+                    FindNearest(unicell, false, out _, out Unicell Unicell);
                     if (Unicell != null)
                     {
                         unicell.NearestUnicell = Unicell;
@@ -733,14 +582,14 @@ public class EntityManager : MonoBehaviour
                 }
 
                 // Sets target to a variable so that FixedUpdate can set unicell rotation at physics tickrate
-                Vector3 CurrentLookingTarget = unicell.NearestUnicell.transform.position - unicell.transform.position;
+                Vector3 CurrentLookingTarget = unicell.NearestUnicell.Body.position - unicell.Body.position;
                 if (CurrentLookingTarget != unicell.LookingAtTarget || !unicell.isLookingAtSomething)
                 {
                     unicell.LookingAtTarget = CurrentLookingTarget;
                     unicell.isLookingAtSomething = true;
                 }
 
-                Direction = unicell.NearestUnicell.transform.position - unicell.transform.position;
+                Direction = CurrentLookingTarget;
                 if (Direction.x > 0)
                 {
                     Direction.x = unicell.Speed;
@@ -765,7 +614,7 @@ public class EntityManager : MonoBehaviour
                 // If nearest Unicell is null, attempt to find a new nearest Unicell to flee from, otherwise change state
                 if (unicell.NearestUnicell == null)
                 {
-                    var Unicell = FindNearestUnicell(unicell, unicell.ProximityRadius);
+                    FindNearest(unicell, false, out _, out Unicell Unicell);
                     if (Unicell != null)
                     {
                         unicell.NearestUnicell = Unicell;
@@ -777,7 +626,7 @@ public class EntityManager : MonoBehaviour
                     }
                 }
 
-                Direction = unicell.NearestUnicell.transform.position - unicell.transform.position;
+                Direction = unicell.NearestUnicell.Body.position - unicell.Body.position;
                 if (Direction.x > 0)
                 {
                     Direction.x = unicell.Speed;
@@ -807,38 +656,38 @@ public class EntityManager : MonoBehaviour
                         unicell.RandomLocation = new Vector2(Random.Range(-(8 * targetEnvironmentSizeController.transform.localScale.x), (8 * targetEnvironmentSizeController.transform.localScale.x)), Random.Range(-(4.5f * targetEnvironmentSizeController.transform.localScale.y), (4.5f * targetEnvironmentSizeController.transform.localScale.y)));
                         //Debug.Log(unicell.RandomLocation);
 
-                        /*float DistanceFromSpawn = Vector2.Distance(unicell.transform.position, unicell.SpawnLocation);
+                        /*float DistanceFromSpawn = Vector2.Distance(unicell.Body.position, unicell.SpawnLocation);
                         if (DistanceFromSpawn > 30)
                         {
                             unicell.RandomLocation = new Vector2(unicell.SpawnLocation.x, unicell.SpawnLocation.y);
                         }
                         else
                         {
-                            //unicell.RandomLocation = new Vector2(unicell.transform.position.x + (Random.Range(-10, 10)), unicell.transform.position.y + (Random.Range(-50, 50)));
+                            //unicell.RandomLocation = new Vector2(unicell.Body.position.x + (Random.Range(-10, 10)), unicell.Body.position.y + (Random.Range(-50, 50)));
                         }*/
                     }
 
-                    float DistanceToRandomLocation = Vector2.Distance(unicell.transform.position, unicell.RandomLocation);
+                    float DistanceToRandomLocation = Vector2.Distance(unicell.Body.position, unicell.RandomLocation);
                     if (DistanceToRandomLocation < 1)
                     {
                         unicell.RandomLocation = new Vector2(Random.Range(-(8 * targetEnvironmentSizeController.transform.localScale.x), (8 * targetEnvironmentSizeController.transform.localScale.x)), Random.Range(-(4.5f * targetEnvironmentSizeController.transform.localScale.y), (4.5f * targetEnvironmentSizeController.transform.localScale.y)));
                         //Debug.Log(unicell.RandomLocation);
 
-                        /*float DistanceFromSpawn = Vector2.Distance(unicell.transform.position, unicell.SpawnLocation);
+                        /*float DistanceFromSpawn = Vector2.Distance(unicell.Body.position, unicell.SpawnLocation);
                         if (DistanceFromSpawn > 30)
                         {
                             unicell.RandomLocation = new Vector2(unicell.SpawnLocation.x, unicell.SpawnLocation.y);
                         }
                         else
                         {
-                            unicell.RandomLocation = new Vector2(unicell.transform.position.x + (Random.Range(-10, 10)), unicell.transform.position.y + (Random.Range(-50, 50)));
+                            unicell.RandomLocation = new Vector2(unicell.Body.position.x + (Random.Range(-10, 10)), unicell.Body.position.y + (Random.Range(-50, 50)));
                         }*/
                     }
                     else
                     {
                         // Go towards random location
 
-                        Direction = unicell.RandomLocation - new Vector2(unicell.transform.position.x, unicell.transform.position.y);
+                        Direction = unicell.RandomLocation - new Vector2(unicell.Body.position.x, unicell.Body.position.y);
                         if (Direction.x > 0)
                         {
                             Direction.x = unicell.Speed;
@@ -864,14 +713,14 @@ public class EntityManager : MonoBehaviour
                     // Go towards food
 
                     // Sets target to a variable so that FixedUpdate can set unicell rotation at physics tickrate
-                    Vector3 CurrentLookingTargetFood = unicell.NearestFood.transform.position - unicell.transform.position;
+                    Vector3 CurrentLookingTargetFood = unicell.NearestFood.transform.position - unicell.Body.position;
                     if (CurrentLookingTargetFood != unicell.LookingAtTarget || !unicell.isLookingAtSomething)
                     {
                         unicell.LookingAtTarget = CurrentLookingTargetFood;
                         unicell.isLookingAtSomething = true;
                     }
 
-                    Direction = unicell.NearestFood.transform.position - unicell.transform.position;
+                    Direction = CurrentLookingTargetFood;
                     if (Direction.x > 0)
                     {
                         Direction.x = unicell.Speed;
@@ -893,13 +742,13 @@ public class EntityManager : MonoBehaviour
                 }
                 break;
             case UnicellState.Reproducing:
-                /*unicell.transform.localScale = new Vector2(
-                    unicell.transform.localScale.x + (0.5f / LogicTickRate),
-                    unicell.transform.localScale.y + (0.5f / LogicTickRate));
-                if (unicell.transform.localScale.x >= unicell.PregnantScaleThreshold.x)
+                /*unicell.Body.localScale = new Vector2(
+                    unicell.Body.localScale.x + (0.5f / LogicTickRate),
+                    unicell.Body.localScale.y + (0.5f / LogicTickRate));
+                if (unicell.Body.localScale.x >= unicell.PregnantScaleThreshold.x)
                 {
                     HandleReproduction(unicell);
-                    unicell.transform.localScale = unicell.BaseScale;
+                    unicell.Body.localScale = unicell.BaseScale;
                     unicell.PregnantTimer = 0;
                     unicell.isPregnant = false;
 
@@ -955,7 +804,7 @@ public class EntityManager : MonoBehaviour
             unicell.Damage = Mathf.CeilToInt(unicell.Damage * 1.1f);
 
             // Update UI if this unicell is currently being inspected
-            if (UIManager.Instance.StatPanelTargetUnicell == unicell)
+            if (ReferenceEquals(UIManager.Instance.StatPanelTargetUnicell, unicell))
             {
                 UIManager.Instance.ShowUnicellStats(unicell);
             }
@@ -966,7 +815,7 @@ public class EntityManager : MonoBehaviour
 
     void HandleUnicellDeath(Unicell unicell)
     {
-        Vector2 spawnPosition = unicell.transform.position;
+        Vector2 spawnPosition = unicell.Body.position;
         if (unicell is BlueUnicell)
         {
             foodPrefabType = blueFoodPrefab;
@@ -1002,7 +851,6 @@ public class EntityManager : MonoBehaviour
         GameObject newFoodObject = Instantiate(foodPrefabType, spawnPosition, Quaternion.identity);
         Food newFood = newFoodObject.GetComponent<Food>();
         InitialiseFood(newFood);
-        foodList.Add(newFood);
         RegisterFood(newFood);
 
         economyManager.IncrementSoul(unicell);
@@ -1058,7 +906,6 @@ public class EntityManager : MonoBehaviour
                     Food food = newfoodObject.GetComponent<Food>();
                     InitialiseFood(food);
                     food.ExperienceValue = ExperienceSquareValue;
-                    foodList.Add(food);
                     RegisterFood(food);
                 }
             }
@@ -1067,71 +914,16 @@ public class EntityManager : MonoBehaviour
 
         economyManager.GrantCurrenciesOnUnicellDeath(unicell);
 
-        if (unicell.isHovered || unicell.isClickedOn)
-        {
-            UIManager.Instance.UnlockAndHideUnicellStats();
-        }
-
         //UnicellLabelManager unicellLabelManager = GetComponent<UnicellLabelManager>();
         //unicellLabelManager.RemoveUnicellLabel(unicell);
-        unicellList.Remove(unicell);
-        Destroy(unicell.gameObject);
     }
     void HandleReproduction(Unicell unicell)
     {
-        switch (unicell.Species)
-        {
-            case Unicell.UnicellSpecies.Blue:
-                unicellPrefabType = blueUnicellPrefab; break;
-            case Unicell.UnicellSpecies.Pink:
-                unicellPrefabType = pinkUnicellPrefab; break;
-            case Unicell.UnicellSpecies.Yellow:
-                unicellPrefabType = yellowUnicellPrefab; break;
-            case Unicell.UnicellSpecies.Green:
-                unicellPrefabType = greenUnicellPrefab; break;
-            case Unicell.UnicellSpecies.Purple:
-                unicellPrefabType = purpleUnicellPrefab; break;
-            case Unicell.UnicellSpecies.Red:
-                unicellPrefabType = redUnicellPrefab; break;
-            case Unicell.UnicellSpecies.Orange:
-                unicellPrefabType = orangeUnicellPrefab; break;
-            default:
-                Debug.LogError("UnicellManager HandleReproduction() - Unkown species of parent Unicell"); break;
-
-        }
-
         Vector2 randomDirection = Random.insideUnitCircle.normalized;
-        //Vector2 parentPositionSkewed = new Vector2(unicell.transform.position.x + Random.Range(-0.5f, 0.5f), unicell.transform.position.y + Random.Range(-0.5f, 0.5f));
+        //Vector2 parentPositionSkewed = new Vector2(unicell.Body.position.x + Random.Range(-0.5f, 0.5f), unicell.Body.position.y + Random.Range(-0.5f, 0.5f));
 
-        GameObject newUnicellObject = Instantiate(unicellPrefabType, new Vector2(unicell.transform.position.x + randomDirection.x, unicell.transform.position.y + randomDirection.y), Quaternion.identity); ;
-        Unicell newUnicell = newUnicellObject.GetComponent<Unicell>();
+        Unicell newUnicell = Make(unicell.Species, (Vector2)unicell.Body.position + randomDirection, unicell.isWild);
         newUnicell.ParentUnicell = unicell;
-        Initialise(newUnicell, unicell.Species);
-        switch (newUnicell.Species)
-        {
-            case UnicellSpecies.Blue:
-                newUnicell.transform.parent = BlueUnicellsGameObject.transform;
-                break;
-            case UnicellSpecies.Pink:
-                newUnicell.transform.parent = PinkUnicellsGameObject.transform;
-                break;
-            case UnicellSpecies.Yellow:
-                newUnicell.transform.parent = YellowUnicellsGameObject.transform;
-                break;
-            case UnicellSpecies.Green:
-                newUnicell.transform.parent = GreenUnicellsGameObject.transform;
-                break;
-            case UnicellSpecies.Purple:
-                newUnicell.transform.parent = PurpleUnicellsGameObject.transform;
-                break;
-            case UnicellSpecies.Red:
-                newUnicell.transform.parent = RedUnicellsGameObject.transform;
-                break;
-            case UnicellSpecies.Orange:
-                newUnicell.transform.parent = OrangeUnicellsGameObject.transform;
-                break;
-        }
-        RegisterUnicell(newUnicell);
 
         unicell.Rigidbody.linearVelocity = -randomDirection * 10;
         newUnicell.Rigidbody.linearVelocity = randomDirection * 10;
@@ -1141,7 +933,7 @@ public class EntityManager : MonoBehaviour
         switch (unicell)
         {
             case BlueUnicell:
-                BlueUnicell blueUnicell = unicell.GetComponent<BlueUnicell>();
+                BlueUnicell blueUnicell = (BlueUnicell)unicell;
                 if (unicell.isCollisionWithUnicell)
                 {
                     if (blueUnicell.isInflateAbilityActive || blueUnicell.InflationCooldown >= blueUnicell.InflationCooldownThreshold)
@@ -1172,7 +964,7 @@ public class EntityManager : MonoBehaviour
                 }
                 break;
             case PinkUnicell:
-                PinkUnicell pinkUnicell = unicell.GetComponent<PinkUnicell>();
+                PinkUnicell pinkUnicell = (PinkUnicell)unicell;
                 if (unicell.isCollisionWithUnicell)
                 {
                     if (pinkUnicell.collidingUnicellClass != null && pinkUnicell != null && pinkUnicell.collidingUnicellClass.Age > 1 && pinkUnicell.Age > 1)
@@ -1193,7 +985,7 @@ public class EntityManager : MonoBehaviour
                 }
                 break;
             default:
-                Unicell Unicell = unicell.GetComponent<Unicell>();
+                Unicell Unicell = unicell;
                 if (unicell.isCollisionWithUnicell)
                 {
                     if (Unicell.collidingUnicellClass != null && Unicell != null && Unicell.collidingUnicellClass.Age > 1 && Unicell.Age > 1)
@@ -1259,10 +1051,10 @@ public class EntityManager : MonoBehaviour
 
         unicell.Hunger = 1;
         unicell.Speed = 5;
-        unicell.SpawnLocation = unicell.transform.position;
+        unicell.SpawnLocation = unicell.Body.position;
 
         unicell.BaseScale = new Vector2(1, 1);
-        unicell.transform.localScale = new Vector2(unicell.BaseScale.x, unicell.BaseScale.y);
+        unicell.Body.localScale = new Vector2(unicell.BaseScale.x, unicell.BaseScale.y);
         unicell.isPregnant = false;
         unicell.ProximityRadius = 4 * unicell.BaseScale.x;
 
@@ -1319,37 +1111,37 @@ public class EntityManager : MonoBehaviour
                 break;
         }
 
-        if (biolabMenuManager.isBioElderUnlocked && Random.Range(1, 101) == 1)
+        if (!unicell.isWild && biolabMenuManager.isBioElderUnlocked && Random.Range(1, 101) == 1)
         {
             unicell.isElderUnicell = true;
             unicell.BaseScale = new Vector2(5, 5);
-            unicell.transform.localScale = new Vector2(unicell.BaseScale.x, unicell.BaseScale.y);
+            unicell.Body.localScale = new Vector2(unicell.BaseScale.x, unicell.BaseScale.y);
 
             unicell.Damage *= 10;
             unicell.MaxHealth *= 10;
         }
-        if (biolabMenuManager.isBioShinyUnlocked && Random.Range(1, 101) == 1)
+        if (!unicell.isWild && biolabMenuManager.isBioShinyUnlocked && Random.Range(1, 101) == 1)
         {
             unicell.isShinyUnicell = true;
             switch (unicell)
             {
                 case BlueUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = BlueShiny;
+                    unicell.Face.sprite = BlueShiny;
                     break;
                 case PinkUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = PinkShiny;
+                    unicell.Face.sprite = PinkShiny;
                     break;
                 case YellowUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = YellowShiny;
+                    unicell.Face.sprite = YellowShiny;
                     break;
                 case GreenUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = GreenShiny;
+                    unicell.Face.sprite = GreenShiny;
                     break;
                 case PurpleUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = PurpleShiny;
+                    unicell.Face.sprite = PurpleShiny;
                     break;
                 case OrangeUnicell:
-                    unicell.GetComponent<SpriteRenderer>().sprite = OrangeShiny;
+                    unicell.Face.sprite = OrangeShiny;
                     break;
             }
 
@@ -1360,7 +1152,7 @@ public class EntityManager : MonoBehaviour
         switch (unicell)
         {
             case BlueUnicell:
-                BlueUnicell blueUnicell = unicell.GetComponent<BlueUnicell>();
+                BlueUnicell blueUnicell = (BlueUnicell)unicell;
                 blueUnicell.InflationCooldownThreshold = 3;
                 blueUnicell.InflationScale = new Vector2(unicell.BaseScale.x * 2f, unicell.BaseScale.y * 2f);
                 break;
@@ -1419,52 +1211,69 @@ public class EntityManager : MonoBehaviour
         food.Rigidbody = food.GetComponent<Rigidbody2D>();
         food.ExperienceValue = experienceSquareXPValue;
     }
+    Unicell Make(UnicellSpecies species, Vector2 position, bool wild)
+    {
+        Unicell unicell = Instantiate(unicellPrefabs[(int)species], position, Quaternion.identity).GetComponent<Unicell>();
+        unicell.Body.SetParent(wild ? wildHome : homes[(int)species]);
+        unicell.isWild = wild;
+        if (wild) unicell.Face.color = WildColour;
+        Initialise(unicell, species);
+        RegisterUnicell(unicell);
+        return unicell;
+    }
     public void SpawnUnicells(UnicellSpecies species, int Amount)
     {
         for (int x = 0; x < Amount; x++)
         {
-            switch (species)
-            {
-                case UnicellSpecies.Blue:
-                    initialUnicell = Instantiate(blueUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = BlueUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Blue);
-                    break;
-                case UnicellSpecies.Pink:
-                    initialUnicell = Instantiate(pinkUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = PinkUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Pink);
-                    break;
-                case UnicellSpecies.Yellow:
-                    initialUnicell = Instantiate(yellowUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = YellowUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Yellow);
-                    break;
-                case UnicellSpecies.Green:
-                    initialUnicell = Instantiate(greenUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = GreenUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Green);
-                    break;
-                case UnicellSpecies.Purple:
-                    initialUnicell = Instantiate(purpleUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = PurpleUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Purple);
-                    break;
-                case UnicellSpecies.Red:
-                    initialUnicell = Instantiate(redUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = RedUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Red);
-                    break;
-                case UnicellSpecies.Orange:
-                    initialUnicell = Instantiate(orangeUnicellPrefab).GetComponent<Unicell>();
-                    initialUnicell.transform.parent = OrangeUnicellsGameObject.transform;
-                    Initialise(initialUnicell, Unicell.UnicellSpecies.Orange);
-                    break;
-            }
-            initialUnicell.transform.position = new Vector2((Random.value * Amount * 10) - (Amount / 2f), (Random.value * Amount * 10) - (Amount / 2f));
-            initialUnicell.CurrentState = UnicellState.Idle;
-            RegisterUnicell(initialUnicell);
+            Make(species, new Vector2((Random.value * Amount * 10) - (Amount / 2f), (Random.value * Amount * 10) - (Amount / 2f)), false);
         }
+    }
+
+    /// Opens on a dish with life in it: the player's colony as they left it, and wild cells for as long as it's small.
+    /// Most start inside the part of the dish that can be seen, about as close together as in a busy colony.
+    public void Fill(Rect view, int settled)
+    {
+        wildCount = settled;
+        int own = economyManager.TotaltargetUnicellPopulation(), wild = Mathf.Max(0, wildCount - own);
+        float share = Mathf.Min(1, 300f / Mathf.Max(1, own)); // The rest are born in the first few seconds, as they always were
+        var species = new List<(UnicellSpecies, bool)>();
+        int spread = 0;
+        for (int s = 0; s < SpeciesCount; s++)
+        {
+            int count = Mathf.CeilToInt(AliveUnicells(s) * share);
+            for (int i = 0; i < count; i++) species.Add(((UnicellSpecies)s, false));
+            if (s <= (int)UnicellSpecies.Yellow) spread += AliveUnicells(s);
+        }
+        for (int i = 0; i < wild; i++) species.Add((wildSpecies[i % wildSpecies.Length], true));
+
+        targetEnvironmentSizeController.Suit(spread + wild);
+        Vector2 dish = new Vector2(16 * targetEnvironmentSizeController.transform.localScale.x, 9 * targetEnvironmentSizeController.transform.localScale.y);
+        float inView = Mathf.Min(0.9f, view.width * view.height / 40f / species.Count);
+        for (int i = 0; i < species.Count; i++)
+        {
+            Vector2 position = Random.value < inView
+                ? new Vector2(Random.Range(view.xMin, view.xMax), Random.Range(view.yMin, view.yMax))
+                : new Vector2(Random.Range(-0.5f, 0.5f) * dish.x, Random.Range(-0.5f, 0.5f) * dish.y);
+            Unicell unicell = Make(species[i].Item1, position, species[i].Item2);
+            unicell.Hunger = Random.Range(0.6f, 1f);
+            unicell.Age = 2;
+            unicell.Rigidbody.rotation = Random.Range(0f, 360f);
+            unicell.Rigidbody.linearVelocity = Random.insideUnitCircle * 5;
+        }
+        SlowLogicUpdateTimer = SlowLogicUpdateTimerThreshold; // They look around at once
+    }
+
+    /// How many of a species to keep alive.
+    int AliveUnicells(int species)
+    {
+        int bought = economyManager.TargetUnicellPopulation(species), all = economyManager.TotaltargetUnicellPopulation();
+        return all <= MostAlive || bought == 0 ? bought : Mathf.Max(1, (int)((long)bought * MostAlive / all));
+    }
+    /// How many of the player's cells this one stands for: 1, unless there are more than the web version keeps alive.
+    public float StandsFor(Unicell unicell)
+    {
+        int species = (int)unicell.Species, bought = economyManager.TargetUnicellPopulation(species);
+        return economyManager.TotaltargetUnicellPopulation() <= MostAlive || bought == 0 ? 1 : (float)bought / AliveUnicells(species);
     }
     void CheckUnicellsForHunger()
     {
@@ -1746,60 +1555,40 @@ public class EntityManager : MonoBehaviour
 
     // Returning Functions
     #region ReturningFunctions
-    Food FindNearestFood(Unicell unicell, float searchRadius)
+    /// The nearest cell and, if asked for, the nearest food, from one search.
+    void FindNearest(Unicell unicell, bool lookForFood, out Food nearestFood, out Unicell nearestUnicell)
     {
-        // Perform an overlap circle query to find all colliders within the search radius
-        Collider2D[] hitColliders = Physics2D.OverlapCircleAll(unicell.transform.position, searchRadius);
-        Food nearestFood = null;
-        float minDistance = float.MaxValue;
+        Vector2 position = unicell.Body.position;
+        int count = Physics2D.OverlapCircle(position, unicell.ProximityRadius, anything, nearby);
+        nearestFood = null;
+        nearestUnicell = null;
+        float minFood = float.MaxValue, minUnicell = float.MaxValue;
 
-        foreach (Collider2D hitCollider in hitColliders)
+        for (int i = 0; i < count; i++)
         {
-            if (hitCollider.tag == "Food")
+            Collider2D hit = nearby[i];
+            if (hit.TryGetComponent(out Unicell hitUnicell))
             {
-                Food Food = hitCollider.GetComponent<Food>();
-                if (Food == null) continue;
-
-                float distance = Vector2.Distance(unicell.transform.position, Food.transform.position);
-                if (distance < minDistance)
-                {
-                    minDistance = distance;
-                    nearestFood = Food;
-                }
-            }
-        }
-
-        return nearestFood;
-    }
-    Unicell FindNearestUnicell(Unicell unicell, float searchRadius)
-    {
-        // Perform an overlap circle query to find all colliders within the search radius
-        Collider2D[] hitColliders = Physics2D.OverlapCircleAll(unicell.transform.position, searchRadius);
-        Unicell nearestUnicell = null;
-        float minDistance = float.MaxValue;
-
-        foreach (Collider2D hitCollider in hitColliders)
-        {
-            if (hitCollider.tag != "Unicell") // Checks if nearby collider is NOT a unicell to which it will continue
-            {
-                continue;
-            }
-            else
-            {
-                Unicell hitUnicell = hitCollider.GetComponent<Unicell>();
                 // Checks if they are a parent or if you are a parent of the unicell. Prevents mitosis ending badly
-                if (hitUnicell == null || hitUnicell == unicell || hitUnicell.ParentUnicell == unicell || unicell.ParentUnicell == hitUnicell) continue;
+                if (hitUnicell == unicell || hitUnicell.ParentUnicell == unicell || unicell.ParentUnicell == hitUnicell) continue;
 
-                float distance = Vector2.Distance(unicell.transform.position, hitUnicell.transform.position);
-                if (distance < minDistance)
+                float distance = ((Vector2)hitUnicell.Body.position - position).sqrMagnitude;
+                if (distance < minUnicell)
                 {
-                    minDistance = distance;
+                    minUnicell = distance;
                     nearestUnicell = hitUnicell;
                 }
             }
+            else if (lookForFood && hit.TryGetComponent(out Food food))
+            {
+                float distance = ((Vector2)hit.transform.position - position).sqrMagnitude;
+                if (distance < minFood)
+                {
+                    minFood = distance;
+                    nearestFood = food;
+                }
+            }
         }
-
-        return nearestUnicell;
     }
     bool isHungry(Unicell unicell)
     {
