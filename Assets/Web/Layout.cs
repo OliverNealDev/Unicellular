@@ -67,7 +67,7 @@ public class Layout : MonoBehaviour
         // Unicells
         var cards = Take("cards", "PurchasePanel/Panel", purchase);
         foreach (var c in Colours) parts["buy" + c] = Child(cards, "Purchase" + c);
-        foreach (var c in Colours) parts["buy" + c].gameObject.AddComponent<Hold>();
+        foreach (var c in Colours) { parts["buy" + c].gameObject.AddComponent<Hold>(); parts["price" + c] = Child(parts["buy" + c], c + "UnicellCost"); }
         var all = Box("BuyAll", purchase); parts["all"] = all;
         buyAll = Press(all, shop.OnPurchaseAllButtonClicked); all.gameObject.AddComponent<Hold>();
         buyAllName = Take("allText", "PurchasePanel/Tip", all).GetComponent<TextMeshProUGUI>();
@@ -227,6 +227,13 @@ public class Layout : MonoBehaviour
         t.enableAutoSizing = false; t.fontSize = size; t.alignment = align; t.margin = Vector4.zero;
         t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow;
     }
+    /// Smaller only if it has to be, so that a long number or description is never cut off.
+    static void Fit(RectTransform r, float least)
+    {
+        var t = r.GetComponent<TMP_Text>(); t.fontSizeMax = t.fontSize; t.fontSizeMin = least; t.enableAutoSizing = true;
+    }
+    /// The prices and the information panel are in the plain face on a computer, as they were drawn, and in the pixel one on a phone.
+    void Face(RectTransform r) => r.GetComponent<TMP_Text>().font = wide ? plainFont : pixelFont;
     void Write(string name, float x, float y, float w, float h, float size, TextAlignmentOptions align, bool wrap = false) { Style(parts[name], size, align, wrap); Put(name, x, y, w, h); }
 
     static bool On(RectTransform r) => r.gameObject.activeSelf;
@@ -291,6 +298,10 @@ public class Layout : MonoBehaviour
         buyAllName.text = touch ? "Buy all" : "[A] Attempt Buy All";
         // Unity mixes light rather than what the eye makes of it: at .985 a bright cell behind a panel looks about 8% there
         foreach (var p in panels) { var c = p.color; c.a = wide ? .8f : .985f; p.color = c; }
+        foreach (var c in Colours)
+        {
+            var price = parts["price" + c]; Face(price); Style(price, 24, TextAlignmentOptions.MidlineLeft); Fit(price, 16); Put(price, 54, 106, 90, 50);
+        }
         var clear = wide ? Wide(W, H, i, tools) : Small(W, H, i, tools, H >= W);
         Clear = new Rect(clear.x * u, height - clear.yMax * u, clear.width * u, clear.height * u);
     }
@@ -350,10 +361,10 @@ public class Layout : MonoBehaviour
             if (step == 1 && !busy) Hint(Say, x, y + 13, 14, -1);
         }
 
-        float open = 0;
-        if (On(purchase)) open = Mathf.Max(open, Shop(x, foot, w, gap, foot - top - 52));
-        if (On(upgrade)) open = Mathf.Max(open, UpgradeSheet(x, foot, w, gap));
-        if (On(biolab)) open = Mathf.Max(open, BiolabSheet(x, foot, w, gap));
+        float open = 0, room = foot - top - 52;   // as high as a sheet can go without meeting the counters
+        if (On(purchase)) open = Mathf.Max(open, Shop(x, foot, w, gap, room));
+        if (On(upgrade)) open = Mathf.Max(open, UpgradeSheet(x, foot, w, gap, room, tall));
+        if (On(biolab)) open = Mathf.Max(open, BiolabSheet(x, foot, w, gap, room, tall));
         if (step > 1) Hint(Say, x, foot - open - 36, 14, -1);
 
         from = top + 50; till = foot - open;
@@ -388,33 +399,40 @@ public class Layout : MonoBehaviour
         return h;
     }
 
-    float UpgradeSheet(float x, float foot, float w, float gap)
+    float UpgradeSheet(float x, float foot, float w, float gap, float room, bool tall)
     {
         bool any = false; foreach (var c in Colours) any |= On(parts["face" + c]);
         parts["upFaces"].gameObject.SetActive(any);
-        float faces = any ? 60 : -gap, icons = 76, words = 96, h = 44 + faces + icons + words + 3 * gap;
+        bool low = room < 291;   // a phone on its side with the browser's own bars showing
+        float faces = low ? 50 : 60, face = low ? 44 : 48, icons = low ? 60 : 76, icon = low ? 52 : 64;
+        float words = tall ? 108 : Mathf.Clamp(room - 44 - faces - icons - 3 * gap, 84, 96), h = 44 + (any ? faces + gap : 0) + icons + words + 2 * gap;
         Put(upgrade, x, foot - h, w, h);
         Panel("upName", 0, 0, w - 44 - gap, 44, 15);
         Put(upgradeClose, w - 44, 0, 44, 44); upgradeClose.gameObject.SetActive(true);
         float y = 44 + gap;
-        Put("upFaces", 0, y, w, 60);
-        Row("face", Colours, 6, y + 6, 48, Mathf.Min(8, (w - 12 - 6 * 48) / 5)); y += faces + gap;
+        if (any)
+        {
+            Put("upFaces", 0, y, w, faces);
+            Row("face", Colours, 6, y + (faces - face) / 2, face, Mathf.Min(8, (w - 12 - 6 * face) / 5)); y += faces + gap;
+        }
+        float edge = (icons - icon) / 2, used = edge + 3 * (icon + 8);
         Put("upIcons", 0, y, w, icons);
-        Row("up", Upgrades, 6, y + 6, 64, 8);
-        Wallet(parts["upWallet"], 6 + 3 * 72, y + 16, w - 6 - 3 * 72 - 6, 44, 28, 18); y += icons + gap;
+        Row("up", Upgrades, edge, y + edge, icon, 8);
+        Wallet(parts["upWallet"], used, y + (icons - 44) / 2, w - used - 6, 44, 28, 18); y += icons + gap;
         About(parts["upInfo"], parts["upBuy"], 0, y, w, words, false);
         return h;
     }
 
-    float BiolabSheet(float x, float foot, float w, float gap)
+    float BiolabSheet(float x, float foot, float w, float gap, float room, bool tall)
     {
-        float icons = 76, words = 96, souls = 40, h = 44 + icons + souls + words + 3 * gap;
+        float icon = Mathf.Min(64, (w - 12 - 4 * 6) / 5), icons = room < 291 ? icon + 8 : 76, souls = 40;
+        float words = tall ? 108 : Mathf.Clamp(room - 44 - icons - souls - 3 * gap, 84, 96), h = 44 + icons + souls + words + 3 * gap;
         Put(biolab, x, foot - h, w, h);
         Panel("bioName", 0, 0, w - 44 - gap, 44, 15);
         Put(biolabClose, w - 44, 0, 44, 44); biolabClose.gameObject.SetActive(true);
-        float y = 44 + gap, s = Mathf.Min(64, (w - 12 - 4 * 6) / 5);
+        float y = 44 + gap;
         Put("bioIcons", 0, y, w, icons);
-        Row("bio", Upgrades, 6, y + (icons - s) / 2, s, Mathf.Min(8, (w - 12 - 5 * s) / 4)); y += icons + gap;
+        Row("bio", Upgrades, 6, y + (icons - icon) / 2, icon, Mathf.Min(8, (w - 12 - 5 * icon) / 4)); y += icons + gap;
         Souls(0, y, w, souls, gap, 24, 16); y += souls + gap;
         About(parts["bioInfo"], parts["bioBuy"], 0, y, w, words, true);
         return h;
@@ -423,7 +441,7 @@ public class Layout : MonoBehaviour
     void Panel(string name, float x, float y, float w, float h, float size)
     {
         Put(name, x, y, w, h);
-        var t = Child(parts[name], "UpgradeName"); Style(t, size, TextAlignmentOptions.Center); Put(t, 0, 0, w, h);
+        var t = Child(parts[name], "UpgradeName"); Style(t, size, TextAlignmentOptions.Center); Fit(t, 12); Put(t, 6, 0, w - 12, h);
     }
     void Row(string kind, string[] names, float x, float y, float s, float gap)
     {
@@ -432,8 +450,9 @@ public class Layout : MonoBehaviour
     void Wallet(RectTransform r, float x, float y, float w, float h, float s, float size)
     {
         Put(r, x, y, w, h);
-        Put(Child(r, "WalletSoulImage"), 8, (h - s) / 2, s, s);
-        var t = Child(r, "SoulCount"); Style(t, size, TextAlignmentOptions.MidlineLeft); Put(t, s + 16, 0, w - s - 18, h);
+        float edge = w < 100 ? 4 : 8;
+        Put(Child(r, "WalletSoulImage"), edge, (h - s) / 2, s, s);
+        var t = Child(r, "SoulCount"); Style(t, size, TextAlignmentOptions.MidlineLeft); Fit(t, size * .6f); Put(t, s + 2 * edge, 0, w - s - 3 * edge, h);
     }
     void Souls(float x, float y, float w, float h, float gap, float s, float size)
     {
@@ -445,11 +464,19 @@ public class Layout : MonoBehaviour
     void About(RectTransform r, RectTransform buy, float x, float y, float w, float h, bool bio)
     {
         Put(r, x, y, w, h);
-        float bw = 116;
-        var about = Child(r, "UpgradeInfo"); about.GetComponent<TMP_Text>().font = plainFont; Style(about, 14, TextAlignmentOptions.TopLeft, true); about.GetComponent<TMP_Text>().fontStyle = FontStyles.Normal; Put(about, 10, 9, w - bw - 26, 52);
-        var change = Child(r, "UpgradePreviewText"); Style(change, 15, TextAlignmentOptions.BottomLeft); Put(change, 10, h - 34, w - bw - 26, 26);
+        float bw = w < 350 ? 96 : 116, words = w - bw - 26;
+        var about = Child(r, "UpgradeInfo"); Style(about, 14, TextAlignmentOptions.TopLeft, true); about.GetComponent<TMP_Text>().fontStyle = FontStyles.Normal; Fit(about, 12); Put(about, 10, 9, words, h - 41);
+        var change = Child(r, "UpgradePreviewText"); Style(change, 15, TextAlignmentOptions.BottomLeft); Fit(change, 11); Put(change, 10, h - 32, words, 24);
         Put(buy, w - bw - 8, 8, bw, h - 16);
-        Price(buy, bw, h - 16, 26, 20, bio);
+        // The skulls over the number, so that four of them and a long number both fit
+        const float s = 26, size = 20;
+        var cost = Child(buy, "Text"); Style(cost, size, TextAlignmentOptions.Center); Fit(cost, 12); Put(cost, 6, h / 2, bw - 12, 24);
+        float over = h / 2 - s - 4;
+        if (!bio) { Put(Child(buy, "SoulImage"), (bw - s) / 2, over, s, s); return; }
+        var icons = Child(buy, "SoulIcons"); Put(icons, 0, 0, bw, h - 16);
+        int n = 0; foreach (RectTransform t in icons) if (On(t)) n++;
+        float at = (bw - s - (n - 1) * s * .38f) / 2;
+        foreach (RectTransform t in icons) if (On(t)) { Put(t, at, over, s, s); at += s * .38f; }
     }
     void Price(RectTransform buy, float w, float h, float s, float size, bool bio)
     {
@@ -483,7 +510,7 @@ public class Layout : MonoBehaviour
         float h = 44 + 4 * row + 58;
         Put(info, (W - w * z) / 2, y, w, h); info.localScale = Vector3.one * z; info.anchoredPosition = new Vector2(W / 2, -y - h * z / 2);
         Put("infoPanel", 0, 0, w, h); parts["infoPanel"].GetComponent<Image>().color = new Color(.1f, .1f, .1f, .985f);
-        Write("infoTitle", crossLeft ? 56 : 12, 0, w - 60, 44, 16, TextAlignmentOptions.MidlineLeft);
+        Face(parts["infoTitle"]); Write("infoTitle", crossLeft ? 56 : 12, 0, w - 60, 44, 16, TextAlignmentOptions.MidlineLeft);
         Put(infoClose, crossLeft ? 0 : w - 44, 0, 44, 44);
         for (int n = 1; n <= 4; n++)
         {
@@ -491,7 +518,7 @@ public class Layout : MonoBehaviour
             // The icons were drawn round a spot up and to the left of the row's middle, a hundred units across
             var icons = parts["rowIcons" + n]; Put(icons, 0, 0, 0, 0); icons.localScale = Vector3.one * .5f;
             icons.anchoredPosition = new Vector2(38 + 264 * .5f, -row / 2 - 294 * .5f);
-            Write("rowText" + n, 76, 0, w - 88, row, 14, TextAlignmentOptions.MidlineLeft, true);
+            Face(parts["rowText" + n]); Write("rowText" + n, 76, 1, w - 88, row - 2, 14, TextAlignmentOptions.MidlineLeft, true); Fit(parts["rowText" + n], 12);
         }
         Put(again, 12, h - 54, w - 24, 44); Put(againName.rectTransform, 0, 0, w - 24, 44);
     }
@@ -564,7 +591,7 @@ public class Layout : MonoBehaviour
     void WideWords(RectTransform r, RectTransform buy, float x, float y, float w, float h, float bw, bool bio)
     {
         Put(r, x, y, w, h);
-        var about = Child(r, "UpgradeInfo"); about.GetComponent<TMP_Text>().font = pixelFont; Style(about, 24, TextAlignmentOptions.Top, true); Put(about, 16, 14, w - 32, 60);
+        var about = Child(r, "UpgradeInfo"); about.GetComponent<TMP_Text>().fontStyle = FontStyles.Bold; Style(about, 24, TextAlignmentOptions.Top, true); Put(about, 16, 14, w - 32, 60);
         var change = Child(r, "UpgradePreviewText"); Style(change, bio ? 34 : 38, TextAlignmentOptions.Center); Put(change, 0, 74, w, h - 74 - 72);
         Put(buy, (w - bw) / 2, h - 68, bw, 56);
         Price(buy, bw, 56, 34, 28, bio);
