@@ -133,6 +133,11 @@ public class Layout : MonoBehaviour
         foreach (var n in new[] { "cards", "upName", "upWallet", "upInfo", "upIcons", "upFaces", "bioName", "bioInfo", "bioIcons", "cellPanel" }) panels.Add(parts[n].GetComponent<Image>());
         foreach (var c in Colours) panels.Add(parts["souls" + c].GetComponent<Image>());
         panels.Add(hint.GetComponent<Image>());
+        // Locked upgrades, and research already done, look a bit under half there. They used to be all but gone
+        foreach (var kind in new[] { "up", "bio" }) foreach (var u in Upgrades)
+        {
+            var b = parts[kind + u].GetComponent<Button>(); var c = b.colors; c.disabledColor = new Color(1, 1, 1, .18f); b.colors = c;
+        }
         stats.SetAsLastSibling(); info.SetAsLastSibling();
         // What changes often is kept apart from what doesn't, so a new number doesn't have every panel drawn up again
         foreach (var r in new[] { owned, purchase, upgrade, biolab, stats }) 
@@ -176,7 +181,7 @@ public class Layout : MonoBehaviour
     {
         var b = r.gameObject.AddComponent<Button>(); var i = r.GetComponent<Image>();
         i.sprite = buttonSprite; i.color = Color.white;
-        var c = b.colors; c.normalColor = c.selectedColor = new Color(.17f, .17f, .17f, .94f); c.highlightedColor = new Color(.24f, .24f, .24f, .94f); c.pressedColor = new Color(.4f, .4f, .4f, 1); b.colors = c;
+        var c = b.colors; c.normalColor = c.selectedColor = new Color(.17f, .17f, .17f); c.highlightedColor = new Color(.24f, .24f, .24f); c.pressedColor = new Color(.4f, .4f, .4f, 1); b.colors = c;
         b.onClick.AddListener(act);
         return b;
     }
@@ -284,7 +289,8 @@ public class Layout : MonoBehaviour
         for (int n = 0; n < 4; n++)
             tabNames[n].color = n < 3 && On(sheets[n]) || n == 3 && On(info) || !SheetOpen && !On(info) ? Color.white : new Color(1, 1, 1, .5f);
         buyAllName.text = touch ? "Buy all" : "[A] Attempt Buy All";
-        foreach (var p in panels) { var c = p.color; c.a = wide ? .8f : .9f; p.color = c; }
+        // Unity mixes light rather than what the eye makes of it: at .985 a bright cell behind a panel looks about 8% there
+        foreach (var p in panels) { var c = p.color; c.a = wide ? .8f : .985f; p.color = c; }
         var clear = wide ? Wide(W, H, i, tools) : Small(W, H, i, tools, H >= W);
         Clear = new Rect(clear.x * u, height - clear.yMax * u, clear.width * u, clear.height * u);
     }
@@ -332,7 +338,7 @@ public class Layout : MonoBehaviour
         if (tall)
         {
             float y = H - i.w - 84, apart = Mathf.Min(W / 3, 132);
-            for (int n = 0; n < 3; n++) Tab(n, W / 2 + (n - 1) * apart - 28, y, 56, 12);
+            for (int n = 0; n < 3; n++) Tab(n, W / 2 + (n - 1) * apart - 28, y, 56, 15);
             w = Mathf.Min(W - 12, 392); x = (W - w) / 2; foot = y - 8;
             if (step == 1 && !busy) Hint(Say, W / 2 - apart - 28, y - 40, 14, -1);
         }
@@ -345,7 +351,7 @@ public class Layout : MonoBehaviour
         }
 
         float open = 0;
-        if (On(purchase)) open = Mathf.Max(open, Shop(x, foot, w, gap));
+        if (On(purchase)) open = Mathf.Max(open, Shop(x, foot, w, gap, foot - top - 52));
         if (On(upgrade)) open = Mathf.Max(open, UpgradeSheet(x, foot, w, gap));
         if (On(biolab)) open = Mathf.Max(open, BiolabSheet(x, foot, w, gap));
         if (step > 1) Hint(Say, x, foot - open - 36, 14, -1);
@@ -353,22 +359,22 @@ public class Layout : MonoBehaviour
         from = top + 50; till = foot - open;
         if (On(stats))
         {
-            float cw = tall ? w : Mathf.Min(330, W - i.z - 8 - (x + (SheetOpen ? w + 8 : 0))), cx = tall ? x : W - i.z - 8 - cw, cy = tall ? from : Mathf.Max(i.y, tools.y) + 6;
+            float cw = tall ? w : Mathf.Clamp( W - i.z - 8 - (x + (SheetOpen ? w + 8 : 0)), 230, 330), cx = tall ? x : W - i.z - 8 - cw, cy = tall ? from : Mathf.Max(i.y, tools.y) + 6;
             CellCard(cx, cy, cw, !tall);
             if (tall) from = cy + 96;
         }
         Put(centre, W - i.z - 80, tall ? foot - open - 48 : H - i.w - 54, 70, 44); centreName.fontSize = 12;
         centre.gameObject.SetActive(touch && CameraManager.Instance.IsAway);
-        if (On(info)) InfoSheet(W, H, Mathf.Min(W - 12, 400), tall ? top + 50 : 8, 1);
+        if (On(info)) InfoSheet(W, Mathf.Min(W - 12, 400), tall ? top + 50 : 8, 1, tall ? 66 : Mathf.Min(66, (H - i.w - 118) / 4), !tall);
 
         return tall ? new Rect(0, from, W, Mathf.Max(60, till - from)) : new Rect(SheetOpen ? x + w : 0, 0, W - (SheetOpen ? x + w : 0), H);
     }
 
-    float Shop(float x, float foot, float w, float gap)
+    float Shop(float x, float foot, float w, float gap, float room)
     {
         int n = 0; foreach (var c in Colours) if (On(parts["buy" + c])) n++;
         int rows = Mathf.Max(1, (n + 2) / 3);
-        float s = Mathf.Floor((w - 24) / 3 / 8) * 8, space = (w - 3 * s) / 4, cards = rows * s + (rows + 1) * space, h = 44 + gap + cards;
+        float s = Mathf.Floor(Mathf.Min((w - 24) / 3, (room - 44 - gap - (rows + 1) * 7) / rows) / 8) * 8, space = (w - 3 * s) / 4, down = Mathf.Min(space, 9), cards = rows * s + (rows + 1) * down, h = 44 + gap + cards;
         Put(purchase, x, foot - h, w, h);
         Put("all", 0, 0, w - 44 - gap, 44); Write("allText", 0, 0, w - 44 - gap, 44, 16, TextAlignmentOptions.Center); buyAllName.font = pixelFont;
         Put(purchaseClose, w - 44, 0, 44, 44); purchaseClose.gameObject.SetActive(true);
@@ -377,7 +383,7 @@ public class Layout : MonoBehaviour
         foreach (var c in Colours)
         {
             var b = parts["buy" + c]; if (!On(b)) continue;
-            PutScaled(b, space + n % 3 * (s + space), space + n / 3 * (s + space), s, s, 155); n++;
+            PutScaled(b, space + n % 3 * (s + space), down + n / 3 * (s + down), s, s, 155); n++;
         }
         return h;
     }
@@ -459,9 +465,9 @@ public class Layout : MonoBehaviour
         // Sideways, the page's own close button is just above the card's right end, so the card's goes on the left
         bool narrow = w < 290;
         float at = crossLeft ? 50 : 8, face = narrow ? 44 : 64, words = at + face + 10, end = crossLeft ? 8 : 48;
-        Put(stats, x, y, w, 92); Put("cellPanel", 0, 0, w, 92); Put("cellFace", at, (92 - face) / 2, face, face);
+        Put(stats, x, y, w, 92); Put("cellPanel", 0, 0, w, 92); Put("cellFace", at, narrow ? 38 : (92 - face) / 2, face, face);
         Put("cellClose", crossLeft ? 0 : w - 44, 0, 44, 44);
-        Write("cellName", words, 6, w - words - end, 20, 14, TextAlignmentOptions.MidlineLeft);
+        Write("cellName", narrow ? at + 6 : words, 6, w - words - end, 20, 14, TextAlignmentOptions.MidlineLeft);
         float each = (w - words - end) / 3, state = narrow ? 8 : 84;
         Stat("level", words, 30, 22, 14, each); Stat("damage", words + each, 30, 22, 14, each); Stat("value", words + 2 * each, 30, 22, 14, each);
         Put("healthIcon", words, 60, 22, 22); Put("healthBar", words + 28, 54, w - words - 28 - state, 34); Write("health", words + 28, 60, w - words - 28 - state, 22, 12, TextAlignmentOptions.Center);
@@ -472,13 +478,13 @@ public class Layout : MonoBehaviour
         Put(name + "Icon", x, y, s, s); Write(name, x + s * 1.25f, y, w - s * 1.25f, s, size, TextAlignmentOptions.MidlineLeft);
     }
 
-    void InfoSheet(float W, float H, float w, float y, float z)
+    void InfoSheet(float W, float w, float y, float z, float row, bool crossLeft)
     {
-        float row = 66, h = 44 + 4 * row + 58;
+        float h = 44 + 4 * row + 58;
         Put(info, (W - w * z) / 2, y, w, h); info.localScale = Vector3.one * z; info.anchoredPosition = new Vector2(W / 2, -y - h * z / 2);
-        Put("infoPanel", 0, 0, w, h); parts["infoPanel"].GetComponent<Image>().color = new Color(.1f, .1f, .1f, .96f);
-        Write("infoTitle", 12, 0, w - 60, 44, 16, TextAlignmentOptions.MidlineLeft);
-        Put(infoClose, w - 44, 0, 44, 44);
+        Put("infoPanel", 0, 0, w, h); parts["infoPanel"].GetComponent<Image>().color = new Color(.1f, .1f, .1f, .985f);
+        Write("infoTitle", crossLeft ? 56 : 12, 0, w - 60, 44, 16, TextAlignmentOptions.MidlineLeft);
+        Put(infoClose, crossLeft ? 0 : w - 44, 0, 44, 44);
         for (int n = 1; n <= 4; n++)
         {
             Put("row" + n, 0, 44 + (n - 1) * row, w, row);
@@ -548,7 +554,7 @@ public class Layout : MonoBehaviour
         }
         Put(centre, W - i.z - edge - 130, foot - open - (open > 0 ? 84 : 72), 130, 72); centreName.fontSize = 20;
         centre.gameObject.SetActive(touch && CameraManager.Instance.IsAway);
-        if (On(info)) InfoSheet(W, H, 420, Mathf.Max(20, (H - 366 * 1.7f) / 2), 1.7f);
+        if (On(info)) InfoSheet(W, 420, Mathf.Max(20, (H - 366 * 1.7f) / 2), 1.7f, 66, false);
         return new Rect(0, 0, W, Mathf.Max(100, foot - open));
     }
     void Row(string kind, string[] names, float x, float y, float s, float gap, float drawn)

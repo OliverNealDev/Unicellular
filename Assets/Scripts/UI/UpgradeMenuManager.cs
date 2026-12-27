@@ -321,7 +321,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeDamageButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                         UpgradeDamageButton.GetComponent<Image>().color.g,
                         UpgradeDamageButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeMaxHPPurchaseEligible("Blue") || UpgradeMaxHPButton.interactable == false)
                 {
@@ -335,7 +335,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeMaxHPButton.GetComponent<Image>().color = new Color(UpgradeMaxHPButton.GetComponent<Image>().color.r,
                         UpgradeMaxHPButton.GetComponent<Image>().color.g,
                         UpgradeMaxHPButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeSpawnLvPurchaseEligible("Blue") || UpgradeSpawnLvButton.interactable == false)
                 {
@@ -349,7 +349,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeSpawnLvButton.GetComponent<Image>().color.r,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.g,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 break;
             case UnicellSelection.Pink:
@@ -369,7 +369,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeDamageButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                         UpgradeDamageButton.GetComponent<Image>().color.g,
                         UpgradeDamageButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeMaxHPPurchaseEligible("Pink") || UpgradeMaxHPButton.interactable == false)
                 {
@@ -383,7 +383,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeMaxHPButton.GetComponent<Image>().color = new Color(UpgradeMaxHPButton.GetComponent<Image>().color.r,
                         UpgradeMaxHPButton.GetComponent<Image>().color.g,
                         UpgradeMaxHPButton.GetComponent<Image>().color.b,
-                        0.2f); ;
+                        0.5f); ;
                 }
                 if (economyManager.UpgradeSpawnLvPurchaseEligible("Pink") || UpgradeSpawnLvButton.interactable == false)
                 {
@@ -397,7 +397,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeSpawnLvButton.GetComponent<Image>().color.r,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.g,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 break;
             case UnicellSelection.Yellow:
@@ -417,7 +417,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeDamageButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                         UpgradeDamageButton.GetComponent<Image>().color.g,
                         UpgradeDamageButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeMaxHPPurchaseEligible("Yellow") || UpgradeMaxHPButton.interactable == false)
                 {
@@ -431,7 +431,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeMaxHPButton.GetComponent<Image>().color = new Color(UpgradeMaxHPButton.GetComponent<Image>().color.r,
                         UpgradeMaxHPButton.GetComponent<Image>().color.g,
                         UpgradeMaxHPButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeSpawnLvPurchaseEligible("Yellow") || UpgradeSpawnLvButton.interactable == false)
                 {
@@ -445,7 +445,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeSpawnLvButton.GetComponent<Image>().color.r,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.g,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 break;
             case UnicellSelection.Green:
@@ -465,7 +465,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeDamageButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                         UpgradeDamageButton.GetComponent<Image>().color.g,
                         UpgradeDamageButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeMaxHPPurchaseEligible("Green") || UpgradeMaxHPButton.interactable == false)
                 {
@@ -479,7 +479,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeMaxHPButton.GetComponent<Image>().color = new Color(UpgradeMaxHPButton.GetComponent<Image>().color.r,
                         UpgradeMaxHPButton.GetComponent<Image>().color.g,
                         UpgradeMaxHPButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeSpawnLvPurchaseEligible("Green") || UpgradeSpawnLvButton.interactable == false)
                 {
@@ -493,7 +493,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeSpawnLvButton.GetComponent<Image>().color.r,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.g,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 break;
             case UnicellSelection.Purple:
@@ -513,7 +513,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeDamageButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                         UpgradeDamageButton.GetComponent<Image>().color.g,
                         UpgradeDamageButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeMaxHPPurchaseEligible("Purple") || UpgradeMaxHPButton.interactable == false)
                 {
@@ -527,7 +527,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeMaxHPButton.GetComponent<Image>().color = new Color(UpgradeMaxHPButton.GetComponent<Image>().color.r,
                         UpgradeMaxHPButton.GetComponent<Image>().color.g,
                         UpgradeMaxHPButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeSpawnLvPurchaseEligible("Purple") || UpgradeSpawnLvButton.interactable == false)
                 {
@@ -541,7 +541,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeSpawnLvButton.GetComponent<Image>().color.r,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.g,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 break;
             case UnicellSelection.Red:
@@ -566,7 +566,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeDamageButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                         UpgradeDamageButton.GetComponent<Image>().color.g,
                         UpgradeDamageButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeMaxHPPurchaseEligible("Orange") || UpgradeMaxHPButton.interactable == false)
                 {
@@ -580,7 +580,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeMaxHPButton.GetComponent<Image>().color = new Color(UpgradeMaxHPButton.GetComponent<Image>().color.r,
                         UpgradeMaxHPButton.GetComponent<Image>().color.g,
                         UpgradeMaxHPButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 if (economyManager.UpgradeSpawnLvPurchaseEligible("Orange") || UpgradeSpawnLvButton.interactable == false)
                 {
@@ -594,7 +594,7 @@ public class UpgradeMenuManager : MonoBehaviour
                     UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeSpawnLvButton.GetComponent<Image>().color.r,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.g,
                         UpgradeSpawnLvButton.GetComponent<Image>().color.b,
-                        0.2f);
+                        0.5f);
                 }
                 break;
         }
@@ -759,7 +759,7 @@ public class UpgradeMenuManager : MonoBehaviour
                         UpgradeSpawnLvButton.GetComponent<Image>().color = new Color(UpgradeDamageButton.GetComponent<Image>().color.r,
                                 UpgradeDamageButton.GetComponent<Image>().color.g,
                                 UpgradeDamageButton.GetComponent<Image>().color.b,
-                                0.2f);
+                                0.5f);
                         break;
                     case UnicellSelection.Blue:
                         InfoPanelCost.text = economyManager.UpgradeBlueSpawnLvCost.ToString();
