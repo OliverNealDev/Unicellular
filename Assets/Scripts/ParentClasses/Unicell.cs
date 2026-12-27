@@ -8,6 +8,8 @@ public class Unicell : MonoBehaviour
 
     // Was in the dish before the player's own. It pays nothing, and stops breeding as the player's colony takes its place.
     public bool isWild;
+    // Goes without dying, on a device that can't keep up (see EntityManager.ThinOut)
+    public bool isLeaving;
 
     // Transforms & Components
     public Transform Body { get; private set; }

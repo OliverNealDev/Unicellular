@@ -59,8 +59,8 @@ public class Dish : MonoBehaviour
 
     float frame = 1 / 60f, since;
 
-    /// There's no limit to a colony until the device falls below 26 frames a second. Then it keeps a fifth fewer cells alive, each
-    /// standing for a few of the player's, so that they earn the same. It looks again once the dish has had time to thin out.
+    /// There's no limit to a colony until the device falls below 26 frames a second. Then only as many cells as it can draw at about 45
+    /// are kept alive for the rest of the visit, each standing for a few of the player's, so that they earn the same.
     void KeepUp()
     {
         float took = Time.unscaledDeltaTime;
@@ -68,8 +68,9 @@ public class Dish : MonoBehaviour
         frame = Mathf.Lerp(frame, took, took / 3);
         since += took;
         int alive = EntityManager.Instance.Alive;
-        if (frame < 1 / 26f || since < 15 || alive < 300) return;
-        EntityManager.MostAlive = alive * 4 / 5;
+        if (frame < 1 / 26f || since < 8 || alive < 300) return;
+        EntityManager.MostAlive = Mathf.Max(250, (int)(alive * Mathf.Clamp(1 / 45f / frame, .3f, .8f)));
+        frame = 1 / 45f;
         since = 0;
     }
 }

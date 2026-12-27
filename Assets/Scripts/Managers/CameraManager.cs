@@ -149,7 +149,7 @@ public class CameraManager : MonoBehaviour
             isPressed = true;
             isTap = Input.GetMouseButtonDown(0);
             pressPosition = lastPosition = position;
-            pressedUnicell = isTap ? Nearest(position, 8) : null;
+            pressedUnicell = isTap ? Nearest(position, 16) : null;
         }
         else if (isPressed && !Input.GetMouseButton(0) && !Input.GetMouseButton(1))
         {
@@ -162,7 +162,7 @@ public class CameraManager : MonoBehaviour
             Drag(position, 4);
         }
 
-        if (!isTap) Hover(isPressed || isCovered ? null : Nearest(position, 8));
+        if (!isTap) Hover(isPressed || isCovered ? null : Nearest(position, 16));
 
         // Reset Camera with middle click
         if (Input.GetKeyDown(KeyCode.Mouse2))

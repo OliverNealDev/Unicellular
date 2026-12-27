@@ -352,6 +352,7 @@ public class EntityManager : MonoBehaviour
         {
             wantedUnicells[s] = AliveUnicells(s);
         }
+        if (MostAlive < int.MaxValue) ThinOut();
         int wantedWild = Mathf.CeilToInt(Mathf.Max(0, wildCount - economyManager.TotaltargetUnicellPopulation()) / (float)wildSpecies.Length);
         for (int i = 0; i < unicellList.Count; i++)
         {
@@ -409,6 +410,27 @@ public class EntityManager : MonoBehaviour
             }
         }
     }
+    /// More of the player's cells are alive than the device can keep up with, so half of the spare ones leave each time. They pay
+    /// nothing: the ones that stay already stand for them. Those that can't be seen go first.
+    void ThinOut()
+    {
+        Rect view = CameraManager.Instance.View;
+        for (int s = 0; s < SpeciesCount; s++)
+        {
+            int spare = Mathf.CeilToInt((homes[s].childCount - wantedUnicells[s]) / 2f);
+            for (int pass = 0; pass < 2 && spare > 0; pass++)
+            {
+                for (int i = 0; i < unicellList.Count && spare > 0; i++)
+                {
+                    Unicell unicell = unicellList[i];
+                    if (unicell.isWild || unicell.isLeaving || (int)unicell.Species != s || ReferenceEquals(unicell, CameraManager.Instance.followedUnicell)) continue;
+                    if (pass == 0 && view.Contains(unicell.Body.position)) continue;
+                    unicell.isLeaving = true;
+                    spare--;
+                }
+            }
+        }
+    }
     void UnicellLogicUpdate(int turns)
     {
         for (int turn = 0; turn < turns && unicellList.Count > 0; turn++)
@@ -417,9 +439,9 @@ public class EntityManager : MonoBehaviour
             logicIndex--;
             if (logicIndex < 0 || logicIndex >= unicellList.Count) logicIndex = unicellList.Count - 1;
             Unicell unicell = unicellList[logicIndex];
-            if (unicell.Hunger <= 0 || unicell.CurrentHealth <= 0 || unicell.IsDead)
+            if (unicell.isLeaving || unicell.Hunger <= 0 || unicell.CurrentHealth <= 0 || unicell.IsDead)
             {
-                HandleUnicellDeath(unicell);
+                if (!unicell.isLeaving) HandleUnicellDeath(unicell);
                 unicellList.RemoveAt(logicIndex);
                 Destroy(unicell.gameObject);
                 continue;
@@ -1251,7 +1273,7 @@ public class EntityManager : MonoBehaviour
         float inView = Mathf.Min(0.9f, view.width * view.height / 40f / species.Count);
         for (int i = 0; i < species.Count; i++)
         {
-            Vector2 position = Random.value < inView
+            Vector2 position = Random.value < inView || !species[i].Item2 && i < 40 // A small colony is where it can be seen
                 ? new Vector2(Random.Range(view.xMin, view.xMax), Random.Range(view.yMin, view.yMax))
                 : new Vector2(Random.Range(-0.5f, 0.5f) * dish.x, Random.Range(-0.5f, 0.5f) * dish.y);
             Unicell unicell = Make(species[i].Item1, position, species[i].Item2);
