@@ -74,14 +74,15 @@ public class EntityManager : MonoBehaviour
     private readonly int[] pregnantUnicells = new int[SpeciesCount];
     private readonly int[] wantedUnicells = new int[SpeciesCount];
 
-    // Wild cells: the dish has life in it before the player buys any. They pay nothing (see EconomyManager), and as the
-    // player's own colony grows, the ones that die aren't replaced.
+    // Wild cells: the dish has life in it before the player buys any, and while a returning player's colony grows back.
+    // They pay nothing (see EconomyManager), and as the player's own cells take over, the ones that die aren't replaced.
     private const int wildCount = 40;
     private static readonly UnicellSpecies[] wildSpecies = { UnicellSpecies.Blue, UnicellSpecies.Pink, UnicellSpecies.Yellow, UnicellSpecies.Green, UnicellSpecies.Purple, UnicellSpecies.Orange };
     private Transform wildHome;
     private readonly int[] wildUnicells = new int[SpeciesCount];
     private readonly int[] pregnantWildUnicells = new int[SpeciesCount];
     private float wildBrightness = 1;
+    private bool growingBack;
     public int WildAlive => wildHome ? wildHome.childCount : 0;
 
     // Reused by every search for neighbours
@@ -348,7 +349,9 @@ public class EntityManager : MonoBehaviour
         {
             wantedUnicells[s] = economyManager.TargetUnicellPopulation(s);
         }
-        int wantedWild = Mathf.CeilToInt(Mathf.Max(0, wildCount - economyManager.TotaltargetUnicellPopulation()) / (float)wildSpecies.Length);
+        int own = economyManager.TotaltargetUnicellPopulation(), alive = unicellList.Count - WildAlive;
+        if (alive >= Mathf.Min(own, wildCount)) growingBack = false;
+        int wantedWild = Mathf.CeilToInt(Mathf.Max(0, wildCount - (growingBack ? alive : own)) / (float)wildSpecies.Length);
         for (int i = 0; i < unicellList.Count; i++)
         {
             if (unicellList[i].isWild) wildUnicells[(int)unicellList[i].Species]++;
@@ -1230,37 +1233,26 @@ public class EntityManager : MonoBehaviour
         }
     }
 
-    /// Opens on a dish with life in it: the player's colony as they left it, and wild cells for as long as it's small.
-    /// Most start inside the part of the dish that can be seen, about as close together as in a busy colony.
+    /// Opens on a dish with life in it: wild cells, about as close together as in a busy colony and most of them where they
+    /// can be seen. A returning player's own cells grow back among them, from one of each species.
     public void Fill(Rect view)
     {
-        int own = economyManager.TotaltargetUnicellPopulation(), wild = Mathf.Max(0, wildCount - own);
-        float share = Mathf.Min(1, 300f / Mathf.Max(1, own)); // The rest are born in the first few seconds, as they always were
-        var species = new List<(UnicellSpecies, bool)>();
-        int spread = 0;
-        for (int s = 0; s < SpeciesCount; s++)
-        {
-            int count = Mathf.CeilToInt(economyManager.TargetUnicellPopulation(s) * share);
-            for (int i = 0; i < count; i++) species.Add(((UnicellSpecies)s, false));
-            if (s <= (int)UnicellSpecies.Yellow) spread += economyManager.TargetUnicellPopulation(s);
-        }
-        for (int i = 0; i < wild; i++) species.Add((wildSpecies[i % wildSpecies.Length], true));
-
-        targetEnvironmentSizeController.Suit(spread + wild);
+        growingBack = economyManager.TotaltargetUnicellPopulation() > 0;
+        targetEnvironmentSizeController.Suit(wildCount);
         Vector2 dish = new Vector2(16 * targetEnvironmentSizeController.transform.localScale.x, 9 * targetEnvironmentSizeController.transform.localScale.y);
-        float inView = Mathf.Min(0.9f, view.width * view.height / 40f / species.Count);
-        for (int i = 0; i < species.Count; i++)
+        float inView = Mathf.Min(0.9f, view.width * view.height / 40f / wildCount);
+        for (int i = 0; i < wildCount; i++)
         {
-            Vector2 position = Random.value < inView || !species[i].Item2 && i < 40 // A small colony is where it can be seen
+            Vector2 position = Random.value < inView
                 ? new Vector2(Random.Range(view.xMin, view.xMax), Random.Range(view.yMin, view.yMax))
                 : new Vector2(Random.Range(-0.5f, 0.5f) * dish.x, Random.Range(-0.5f, 0.5f) * dish.y);
-            Unicell unicell = Make(species[i].Item1, position, species[i].Item2);
+            Unicell unicell = Make(wildSpecies[i % wildSpecies.Length], position, true);
             unicell.Hunger = Random.Range(0.6f, 1f);
             unicell.Age = 2;
             unicell.Rigidbody.rotation = Random.Range(0f, 360f);
             unicell.Rigidbody.linearVelocity = Random.insideUnitCircle * 5;
         }
-        SlowLogicUpdateTimer = SlowLogicUpdateTimerThreshold; // They look around at once
+        if (!growingBack) SlowLogicUpdateTimer = SlowLogicUpdateTimerThreshold; // They look around at once
     }
 
     void CheckUnicellsForHunger()
