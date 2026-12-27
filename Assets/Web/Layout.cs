@@ -300,7 +300,7 @@ public class Layout : MonoBehaviour
         foreach (var p in panels) { var c = p.color; c.a = wide ? .8f : .985f; p.color = c; }
         foreach (var c in Colours)
         {
-            var price = parts["price" + c]; Face(price); Style(price, 24, TextAlignmentOptions.MidlineLeft); Fit(price, 16); Put(price, 54, 106, 90, 50);
+            var price = parts["price" + c]; Face(price); Style(price, 24, TextAlignmentOptions.MidlineLeft); Fit(price, 16); Put(price, 54, 95, 90, 50);   // level with its coin
         }
         var clear = wide ? Wide(W, H, i, tools) : Small(W, H, i, tools, H >= W);
         Clear = new Rect(clear.x * u, height - clear.yMax * u, clear.width * u, clear.height * u);
@@ -496,13 +496,14 @@ public class Layout : MonoBehaviour
         Put("cellClose", crossLeft ? 0 : w - 44, 0, 44, 44);
         Write("cellName", narrow ? at + 6 : words, 6, w - words - end, 20, 14, TextAlignmentOptions.MidlineLeft);
         float each = (w - words - end) / 3, state = narrow ? 8 : 84;
-        Stat("level", words, 30, 22, 14, each); Stat("damage", words + each, 30, 22, 14, each); Stat("value", words + 2 * each, 30, 22, 14, each);
+        float first = narrow ? 40 : each, second = narrow ? 42 : each;   // the value is the long one
+        Stat("level", words, 30, 22, 14, first); Stat("damage", words + first, 30, 22, 14, second); Stat("value", words + first + second, 30, 22, 14, w - words - end - first - second);
         Put("healthIcon", words, 60, 22, 22); Put("healthBar", words + 28, 54, w - words - 28 - state, 34); Write("health", words + 28, 60, w - words - 28 - state, 22, 12, TextAlignmentOptions.Center);
         parts["state"].gameObject.SetActive(!narrow); Write("state", w - 84, 60, 76, 22, 12, TextAlignmentOptions.MidlineRight);
     }
     void Stat(string name, float x, float y, float s, float size, float w)
     {
-        Put(name + "Icon", x, y, s, s); Write(name, x + s * 1.25f, y, w - s * 1.25f, s, size, TextAlignmentOptions.MidlineLeft);
+        Put(name + "Icon", x, y, s, s); Write(name, x + s * 1.25f, y, w - s * 1.25f, s, size, TextAlignmentOptions.MidlineLeft); Fit(parts[name], size * .7f);
     }
 
     void InfoSheet(float W, float w, float y, float z, float row, bool crossLeft)
@@ -516,8 +517,8 @@ public class Layout : MonoBehaviour
         {
             Put("row" + n, 0, 44 + (n - 1) * row, w, row);
             // The icons were drawn round a spot up and to the left of the row's middle, a hundred units across
-            var icons = parts["rowIcons" + n]; Put(icons, 0, 0, 0, 0); icons.localScale = Vector3.one * .5f;
-            icons.anchoredPosition = new Vector2(38 + 264 * .5f, -row / 2 - 294 * .5f);
+            var icons = parts["rowIcons" + n]; Put(icons, 0, 0, 0, 0); float k = .5f * Mathf.Min(1, row / 66);   // smaller in a short row, so one row's icons don't meet the next's
+            icons.localScale = Vector3.one * k; icons.anchoredPosition = new Vector2(38 + 264 * k, -row / 2 - 294 * k);
             Face(parts["rowText" + n]); Write("rowText" + n, 76, 1, w - 88, row - 2, 14, TextAlignmentOptions.MidlineLeft, true); Fit(parts["rowText" + n], 12);
         }
         Put(again, 12, h - 54, w - 24, 44); Put(againName.rectTransform, 0, 0, w - 24, 44);
