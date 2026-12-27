@@ -1,76 +1,57 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.Rendering.Universal;
-using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
-/// The game on the web: it opens on a dish with life in it, and goes on living while it waits for the player's first touch.
+/// The game on oliverneal.dev: it opens on a dish with life in it, which goes on living while it waits for the first click.
 public class Dish : MonoBehaviour
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    static void Begin()
-    {
-        SceneManager.sceneLoaded += (s, m) => New();
-        New();
-    }
+    static void Begin() => new GameObject("Game").AddComponent<Dish>();
 
-    static void New()
-    {
-        UIManager.Instance.gameObject.AddComponent<Layout>();
-        new GameObject("Game").AddComponent<Dish>();
-    }
-
-    static bool begun;
+    Canvas canvas; RectTransform topBar, info; GameObject counter; Vector2 infoAt;
 
     IEnumerator Start()
     {
-        Input.simulateMouseWithTouches = false;   // or two fingers would be a right click
-        EventSystem.current.sendNavigationEvents = false;   // or the space bar would press the last button again
-        EntityManager.MostAlive = int.MaxValue;
-        Time.maximumDeltaTime = .1f;   // a slow phone runs the dish slower, instead of falling further and further behind
-        if (!begun) Web.Wait(false);   // starting over doesn't bring the page's strip back
-        begun = true;
+        Web.Wait(false);
 
-        Sharpness(Web.Touch);
-        Web.TouchChanged += Sharpness;
+        var ui = UIManager.Instance.transform;
+        canvas = ui.GetComponent<Canvas>();
+        // The panels were laid out for a 16:9 window. In a wider one they'd run off the top and bottom.
+        ui.GetComponent<CanvasScaler>().screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+        topBar = (RectTransform)ui.Find("TopBarUI");
+        info = (RectTransform)topBar.Find("InfoButton");
+        infoAt = info.anchoredPosition;
+        counter = ui.Find("DataText").gameObject;
 
-        yield return null;   // the save has been read by now
-        Rect view = CameraManager.Instance.View;
-        EntityManager.Instance.Fill(view, Mathf.Clamp((int)(Screen.width / Web.Px * Screen.height / Web.Px / 7000), 72, 240));
+        yield return null;   // the save has been read by now, and the camera set
+        var cam = Camera.main;
+        var half = new Vector2(cam.orthographicSize * cam.aspect, cam.orthographicSize);
+        EntityManager.Instance.Fill(new Rect((Vector2)cam.transform.position - half, half * 2));
         yield return null;
         yield return null;
         yield return new WaitForEndOfFrame();
         Web.Ready();
     }
 
-    void OnDestroy() => Web.TouchChanged -= Sharpness;
-
-    /// A phone's pixels are too small for jagged edges to show, and smoothing them costs it dearly.
-    static void Sharpness(bool touch)
-    {
-        Camera.main.GetUniversalAdditionalCameraData().antialiasing = touch ? AntialiasingMode.None : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-    }
-
     void Update()
     {
-        if (Web.Waiting && (Input.touchCount > 0 || Input.anyKeyDown || Input.mouseScrollDelta.y != 0)) Web.Go();
-        KeepUp();
+        if (Web.Waiting && (Input.anyKeyDown || Input.mouseScrollDelta.y != 0)) Web.Go();
     }
 
-    float frame = 1 / 60f, since;
-
-    /// There's no limit to a colony until the device falls below 26 frames a second. Then only as many cells as it can draw at about 45
-    /// are kept alive for the rest of the visit, each standing for a few of the player's, so that they earn the same.
-    void KeepUp()
+    /// The page's strip lies across the top until the first click, and its three buttons stay in the corner.
+    void LateUpdate()
     {
-        float took = Time.unscaledDeltaTime;
-        if (Time.timeScale == 0 || took > .5f) return;
-        frame = Mathf.Lerp(frame, took, took / 3);
-        since += took;
-        int alive = EntityManager.Instance.Alive;
-        if (frame < 1 / 26f || since < 8 || alive < 300) return;
-        EntityManager.MostAlive = Mathf.Max(250, (int)(alive * Mathf.Clamp(1 / 45f / frame, .3f, .8f)));
-        frame = 1 / 45f;
-        since = 0;
+        if (!info) return;
+        // Not half of a row of buttons showing below the strip
+        bool covered = Web.Waiting && Screen.height - Top(topBar.Find("PurchasePanelButton")) < Web.Inset.y;
+        if (topBar.gameObject.activeSelf == covered) { topBar.gameObject.SetActive(!covered); counter.SetActive(!covered); }
+
+        // The information button moves along if it would be under the page's own
+        info.anchoredPosition = infoAt;
+        info.GetWorldCorners(corners);
+        float over = corners[2].x - (Screen.width - Web.Tools.x);
+        if (over > 0 && Screen.height - corners[2].y < Web.Tools.y) info.anchoredPosition += Vector2.left * (over / canvas.scaleFactor + 12);
     }
+    readonly Vector3[] corners = new Vector3[4];
+    float Top(Transform t) { ((RectTransform)t).GetWorldCorners(corners); return corners[1].y; }
 }

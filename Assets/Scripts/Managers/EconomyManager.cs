@@ -152,13 +152,6 @@ public class EconomyManager : MonoBehaviour
         Web.Held -= SaveData;
     }
 
-    /// Forgets the colony. The scene has to be loaded again afterwards.
-    public void StartOver()
-    {
-        loaded = false; // Nothing may write the old colony back
-        File.Delete(SavePath);
-    }
-
     private static string SavePath => Application.persistentDataPath + "/economySave.json";
 
     void OnApplicationQuit()
@@ -490,6 +483,7 @@ public class EconomyManager : MonoBehaviour
             
             // You can update any UI elements here if necessary.
             TextManager.Instance.UpdateSoulText(BlueSouls, PinkSouls);
+            infoPanelManager.OnCloseInfoPanel();
         }
     }
     
@@ -863,26 +857,35 @@ public class EconomyManager : MonoBehaviour
     {
         if (unicell.isWild) return;
 
-        // Use Math.Round and cast to long so the result stays in the long range
-        long value = (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
-        if (unicell.Species == Unicell.UnicellSpecies.Orange) value *= 10;
-        value = Whole(value * (double)entityManager.StandsFor(unicell));
-
         if (unicell.isElderUnicell || unicell.isShinyUnicell || unicell.isKingUnicell)
         {
-            SpecialUniCoins += value;
+            if (unicell.Species != Unicell.UnicellSpecies.Orange)
+            {
+                // Use Math.Round and cast to long so the result stays in the long range
+                SpecialUniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
+            }
+            else
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    SpecialUniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
+                }
+            }
         }
         else
         {
-            UniCoins += value;
+            if (unicell.Species != Unicell.UnicellSpecies.Orange)
+            {
+                UniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
+            }
+            else
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    UniCoins += (long)Math.Round(unicell.Damage) + (long)Math.Round(unicell.MaxHealth);
+                }
+            }
         }
-    }
-
-    // Rounds up or down by chance, so that a third comes to one in three
-    private static long Whole(double number)
-    {
-        long whole = (long)number;
-        return UnityEngine.Random.value < number - whole ? whole + 1 : whole;
     }
 
     public void IncrementUnicellPopulation(string UnicellType)
@@ -945,29 +948,28 @@ public class EconomyManager : MonoBehaviour
     {
         if (UnicellType.isWild) return;
 
-        long souls = Whole(entityManager.StandsFor(UnicellType));
         switch (UnicellType)
         {
             case BlueUnicell:
-                BlueSouls += souls;
+                BlueSouls++;
                 break;
             case PinkUnicell:
-                PinkSouls += souls;
+                PinkSouls++;
                 break;
             case YellowUnicell:
-                YellowSouls += souls;
+                YellowSouls++;
                 break;
             case GreenUnicell:
-                GreenSouls += souls;
+                GreenSouls++;
                 break;
             case PurpleUnicell:
-                PurpleSouls += souls;
+                PurpleSouls++;
                 break;
             case RedUnicell:
-                RedSouls += souls;
+                RedSouls++;
                 break;
             case OrangeUnicell:
-                OrangeSouls += souls;
+                OrangeSouls++;
                 break;
             default:
                 Debug.LogError("EconomyManager IncrementSoul() - Unknown UnicellType for target unicell soul incrementation");

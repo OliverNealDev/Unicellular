@@ -76,17 +76,13 @@ public class EntityManager : MonoBehaviour
 
     // Wild cells: the dish has life in it before the player buys any. They pay nothing (see EconomyManager), and as the
     // player's own colony grows, the ones that die aren't replaced.
-    private int wildCount;
+    private const int wildCount = 40;
     private static readonly UnicellSpecies[] wildSpecies = { UnicellSpecies.Blue, UnicellSpecies.Pink, UnicellSpecies.Yellow, UnicellSpecies.Green, UnicellSpecies.Purple, UnicellSpecies.Orange };
     private Transform wildHome;
     private readonly int[] wildUnicells = new int[SpeciesCount];
     private readonly int[] pregnantWildUnicells = new int[SpeciesCount];
     private float wildBrightness = 1;
     public int WildAlive => wildHome ? wildHome.childCount : 0;
-
-    // The most of the player's own cells alive at once. Past it each one stands for more than itself, so nothing earned changes.
-    public static int MostAlive = int.MaxValue;
-    public int Alive => unicellList.Count;
 
     // Reused by every search for neighbours
     private readonly List<Collider2D> nearby = new List<Collider2D>(64);
@@ -350,9 +346,8 @@ public class EntityManager : MonoBehaviour
 
         for (int s = 0; s < SpeciesCount; s++)
         {
-            wantedUnicells[s] = AliveUnicells(s);
+            wantedUnicells[s] = economyManager.TargetUnicellPopulation(s);
         }
-        if (MostAlive < int.MaxValue) ThinOut();
         int wantedWild = Mathf.CeilToInt(Mathf.Max(0, wildCount - economyManager.TotaltargetUnicellPopulation()) / (float)wildSpecies.Length);
         for (int i = 0; i < unicellList.Count; i++)
         {
@@ -410,27 +405,6 @@ public class EntityManager : MonoBehaviour
             }
         }
     }
-    /// More of the player's cells are alive than the device can keep up with, so half of the spare ones leave each time. They pay
-    /// nothing: the ones that stay already stand for them. Those that can't be seen go first.
-    void ThinOut()
-    {
-        Rect view = CameraManager.Instance.View;
-        for (int s = 0; s < SpeciesCount; s++)
-        {
-            int spare = Mathf.CeilToInt((homes[s].childCount - wantedUnicells[s]) / 2f);
-            for (int pass = 0; pass < 2 && spare > 0; pass++)
-            {
-                for (int i = 0; i < unicellList.Count && spare > 0; i++)
-                {
-                    Unicell unicell = unicellList[i];
-                    if (unicell.isWild || unicell.isLeaving || (int)unicell.Species != s || ReferenceEquals(unicell, CameraManager.Instance.followedUnicell)) continue;
-                    if (pass == 0 && view.Contains(unicell.Body.position)) continue;
-                    unicell.isLeaving = true;
-                    spare--;
-                }
-            }
-        }
-    }
     void UnicellLogicUpdate(int turns)
     {
         for (int turn = 0; turn < turns && unicellList.Count > 0; turn++)
@@ -439,9 +413,9 @@ public class EntityManager : MonoBehaviour
             logicIndex--;
             if (logicIndex < 0 || logicIndex >= unicellList.Count) logicIndex = unicellList.Count - 1;
             Unicell unicell = unicellList[logicIndex];
-            if (unicell.isLeaving || unicell.Hunger <= 0 || unicell.CurrentHealth <= 0 || unicell.IsDead)
+            if (unicell.Hunger <= 0 || unicell.CurrentHealth <= 0 || unicell.IsDead)
             {
-                if (!unicell.isLeaving) HandleUnicellDeath(unicell);
+                HandleUnicellDeath(unicell);
                 unicellList.RemoveAt(logicIndex);
                 Destroy(unicell.gameObject);
                 continue;
@@ -936,6 +910,11 @@ public class EntityManager : MonoBehaviour
 
         economyManager.GrantCurrenciesOnUnicellDeath(unicell);
 
+        if (unicell.isHovered || unicell.isClickedOn)
+        {
+            UIManager.Instance.UnlockAndHideUnicellStats();
+        }
+
         //UnicellLabelManager unicellLabelManager = GetComponent<UnicellLabelManager>();
         //unicellLabelManager.RemoveUnicellLabel(unicell);
     }
@@ -1253,18 +1232,17 @@ public class EntityManager : MonoBehaviour
 
     /// Opens on a dish with life in it: the player's colony as they left it, and wild cells for as long as it's small.
     /// Most start inside the part of the dish that can be seen, about as close together as in a busy colony.
-    public void Fill(Rect view, int settled)
+    public void Fill(Rect view)
     {
-        wildCount = settled;
         int own = economyManager.TotaltargetUnicellPopulation(), wild = Mathf.Max(0, wildCount - own);
         float share = Mathf.Min(1, 300f / Mathf.Max(1, own)); // The rest are born in the first few seconds, as they always were
         var species = new List<(UnicellSpecies, bool)>();
         int spread = 0;
         for (int s = 0; s < SpeciesCount; s++)
         {
-            int count = Mathf.CeilToInt(AliveUnicells(s) * share);
+            int count = Mathf.CeilToInt(economyManager.TargetUnicellPopulation(s) * share);
             for (int i = 0; i < count; i++) species.Add(((UnicellSpecies)s, false));
-            if (s <= (int)UnicellSpecies.Yellow) spread += AliveUnicells(s);
+            if (s <= (int)UnicellSpecies.Yellow) spread += economyManager.TargetUnicellPopulation(s);
         }
         for (int i = 0; i < wild; i++) species.Add((wildSpecies[i % wildSpecies.Length], true));
 
@@ -1285,18 +1263,6 @@ public class EntityManager : MonoBehaviour
         SlowLogicUpdateTimer = SlowLogicUpdateTimerThreshold; // They look around at once
     }
 
-    /// How many of a species to keep alive.
-    int AliveUnicells(int species)
-    {
-        int bought = economyManager.TargetUnicellPopulation(species), all = economyManager.TotaltargetUnicellPopulation();
-        return all <= MostAlive || bought == 0 ? bought : Mathf.Max(1, (int)((long)bought * MostAlive / all));
-    }
-    /// How many of the player's cells this one stands for: 1, unless there are more than the web version keeps alive.
-    public float StandsFor(Unicell unicell)
-    {
-        int species = (int)unicell.Species, bought = economyManager.TargetUnicellPopulation(species);
-        return economyManager.TotaltargetUnicellPopulation() <= MostAlive || bought == 0 ? 1 : (float)bought / AliveUnicells(species);
-    }
     void CheckUnicellsForHunger()
     {
         foreach (Unicell unicell in unicellList)

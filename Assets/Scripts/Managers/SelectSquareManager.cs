@@ -15,8 +15,8 @@ public class SelectSquareManager : MonoBehaviour
         Instance = this;
     }
 
-    // After everything has moved, so the square sits on its cell
-    void LateUpdate()
+    // Update is called once per frame
+    void FixedUpdate()
     {
         if (selectList.Count > 0)
         {

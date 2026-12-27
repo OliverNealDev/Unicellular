@@ -251,7 +251,12 @@ public class PurchasePanelManager : MonoBehaviour
             PurchaseAllTimer = -0.5f;
 
             PurchaseAllTimer -= PurchaseAllTimerThreshold;
-            OnPurchaseAllButtonClicked();
+            OnBlueUnicellPurchaseButtonClicked();
+            OnPinkUnicellPurchaseButtonClicked();
+            OnYellowUnicellPurchaseButtonClicked();
+            OnGreenUnicellPurchaseButtonClicked();
+            OnPurpleUnicellPurchaseButtonClicked();
+            OnOrangeUnicellPurchaseButtonClicked();
         }
         if (Input.GetKey(KeyCode.A))
         {
@@ -259,7 +264,12 @@ public class PurchasePanelManager : MonoBehaviour
             if (PurchaseAllTimer > PurchaseAllTimerThreshold)
             {
                 PurchaseAllTimer -= PurchaseAllTimerThreshold;
-                OnPurchaseAllButtonClicked();
+                OnBlueUnicellPurchaseButtonClicked();
+                OnPinkUnicellPurchaseButtonClicked();
+                OnYellowUnicellPurchaseButtonClicked();
+                OnGreenUnicellPurchaseButtonClicked();
+                OnPurpleUnicellPurchaseButtonClicked();
+                OnOrangeUnicellPurchaseButtonClicked();
             }
         }
         if (Input.GetKeyUp(KeyCode.A))
@@ -297,16 +307,6 @@ public class PurchasePanelManager : MonoBehaviour
         {
             PurchasePanel.SetActive(false);
         }
-    }
-
-    public void OnPurchaseAllButtonClicked()
-    {
-        OnBlueUnicellPurchaseButtonClicked();
-        OnPinkUnicellPurchaseButtonClicked();
-        OnYellowUnicellPurchaseButtonClicked();
-        OnGreenUnicellPurchaseButtonClicked();
-        OnPurpleUnicellPurchaseButtonClicked();
-        OnOrangeUnicellPurchaseButtonClicked();
     }
 
     public void OnBlueUnicellPurchaseButtonClicked()

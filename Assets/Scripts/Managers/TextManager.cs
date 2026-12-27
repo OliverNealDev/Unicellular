@@ -23,7 +23,7 @@ public class TextManager : MonoBehaviour
     private float TextLogicTimerThreshold;
     private float TextLogicTimer;
 
-    private long shownPopulation = -1, shownCoins = -1, shownSpecialCoins = -1;
+    private float deltaTime = 0.0f;
 
     [SerializeField] private EconomyManager economyManager;
 
@@ -49,19 +49,16 @@ public class TextManager : MonoBehaviour
 
     void TextLogicUpdate()
     {
+        deltaTime += (Time.unscaledDeltaTime - deltaTime) * 0.1f;
+        float fps = 1.0f / deltaTime;
+        FPSText.text = Mathf.Ceil(fps).ToString() + " FPS";
+
         //long UnicellPopulationLong = BlueUnicellsObject.transform.childCount + PinkUnicellsObject.transform.childCount + YellowUnicellsObject.transform.childCount + GreenUnicellsObject.transform.childCount + PurpleUnicellsObject.transform.childCount + RedUnicellsObject.transform.childCount + OrangeUnicellsObject.transform.childCount;
         
-        Show(UnicellPopulation, economyManager.TotaltargetUnicellPopulation(), ref shownPopulation);
+        UnicellPopulation.text = economyManager.AbbreviateNumber(economyManager.TotaltargetUnicellPopulation());
         //PinkUnicellsPopulation.text = PinkUnicellsObject.transform.childCount.ToString();
-        Show(DNAText, economyManager.UniCoins, ref shownCoins);
-        Show(SpecialDNAText, economyManager.SpecialUniCoins, ref shownSpecialCoins);
-    }
-
-    void Show(TextMeshProUGUI text, long number, ref long shown)
-    {
-        if (number == shown) return;
-        shown = number;
-        text.text = economyManager.AbbreviateNumber(number);
+        DNAText.text = economyManager.AbbreviateNumber(economyManager.UniCoins);
+        SpecialDNAText.text = economyManager.AbbreviateNumber(economyManager.SpecialUniCoins);
     }
 
     public void UpdateSoulText(float BlueSouls, float PinkSouls)

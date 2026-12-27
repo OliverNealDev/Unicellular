@@ -8,8 +8,6 @@ public class Unicell : MonoBehaviour
 
     // Was in the dish before the player's own. It pays nothing, and stops breeding as the player's colony takes its place.
     public bool isWild;
-    // Goes without dying, on a device that can't keep up (see EntityManager.ThinOut)
-    public bool isLeaving;
 
     // Transforms & Components
     public Transform Body { get; private set; }
@@ -98,7 +96,33 @@ public class Unicell : MonoBehaviour
         Face = GetComponent<SpriteRenderer>();
     }
 
-    // Logic (exceptions to using EntityManager). Pointing at a cell and picking it is in CameraManager.
+    // Logic (exceptions to using EntityManager)
+    void OnMouseOver()
+    {
+        if (!isHovered)
+        {
+            SelectSquareManager.Instance.InstantiateSelectSquare(this);
+            isHovered = true;
+        }
+
+        UIManager.Instance.ShowUnicellStats(this);
+
+        if (Input.GetMouseButtonDown(0))
+        {
+            //isClickedOn = true;
+
+            UIManager.Instance.LockUnicellStats(this);
+            CameraManager.Instance.FollowUnicell(this);
+        }
+    }
+
+    private void OnMouseExit()
+    {
+        isHovered = false;
+
+        UIManager.Instance.HideUnicellStats();
+    }
+
     void OnCollisionEnter2D(Collision2D collision)
     {
         Rigidbody2D other = collision.rigidbody;
