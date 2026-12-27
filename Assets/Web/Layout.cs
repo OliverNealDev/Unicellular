@@ -20,7 +20,7 @@ public class Layout : MonoBehaviour
     readonly Dictionary<string, RectTransform> parts = new Dictionary<string, RectTransform>();
     Button buyAll; TextMeshProUGUI buyAllName, hintName, againName, centreName; RectTransform purchaseClose, upgradeClose, biolabClose, infoClose;
     PurchasePanelManager shop; EconomyManager economy;
-    int width, height, shown = -1; bool touch, wide; Vector4 inset; float againAt = -10;
+    int width, height, shown = -1, digits; bool touch, wide; Vector4 inset; float againAt = -10;
 
     static readonly string[] Colours = { "Blue", "Pink", "Yellow", "Green", "Purple", "Orange", "Red" };
     static readonly string[] Upgrades = { "DMG", "MaxHP", "SpawnLv", "Elder", "Shiny", "King" };
@@ -47,6 +47,8 @@ public class Layout : MonoBehaviour
         hud = New("Hud", root); hud.SetAsFirstSibling();
         owned = New("Owned", hud); ownedLook = owned.gameObject.AddComponent<CanvasGroup>();
         string top = "TopBarUI/";
+        foreach (var n in new[] { "pop", "coin", "special" }) Plate(n, owned);
+        for (int i = 0; i < 4; i++) Plate("tab" + i + "Name", hud);
         Take("popBack", top + "Unicells/PopIconBackground", owned); Take("pop", top + "Unicells/PopIcon", owned); Take("popText", top + "Unicells/UnicellPopulationText", owned);
         Take("coinBack", top + "Coins/CoinsDNABackground", owned); Take("coin", top + "Coins/CoinsDNA", owned); Take("coinText", top + "Coins/DNACoinsText", owned);
         Take("specialBack", top + "SpecialCoins/CoinsDNABackground", owned); Take("special", top + "SpecialCoins/CoinsDNA", owned); Take("specialText", top + "SpecialCoins/DNASpecialCoinsText", owned);
@@ -165,6 +167,11 @@ public class Layout : MonoBehaviour
         i.sprite = panelSprite; i.type = Image.Type.Sliced; i.color = new Color(.1f, .1f, .1f, .8f);
         return r;
     }
+    void Plate(string of, Transform to)
+    {
+        var r = Box(of + "Plate", to); var i = r.GetComponent<Image>(); i.raycastTarget = false; panels.Add(i);
+        parts[of + "Plate"] = r;
+    }
     Button Press(RectTransform r, UnityEngine.Events.UnityAction act)
     {
         var b = r.gameObject.AddComponent<Button>(); var i = r.GetComponent<Image>();
@@ -254,8 +261,9 @@ public class Layout : MonoBehaviour
         foreach (var c in Colours) Add(On(parts["face" + c]));
         foreach (var c in Colours) Add(On(parts["souls" + c]));
         now = now * 4 + Step;
-        if (now == shown && Screen.width == width && Screen.height == height && touch == Web.Touch && inset == Web.Inset) return;
-        shown = now;
+        int figures = Digits("pop") + Digits("coin") * 16 + Digits("special") * 256;   // a longer number needs a longer plate
+        if (now == shown && figures == digits && Screen.width == width && Screen.height == height && touch == Web.Touch && inset == Web.Inset) return;
+        shown = now; digits = figures;
         Fit();
     }
 
@@ -285,13 +293,18 @@ public class Layout : MonoBehaviour
     {
         Put(tabs[n], x, y, s, s);
         tabNames[n].fontSize = text; Put(tabNames[n].rectTransform, x + s / 2 - 60, y + s + 1, 120, text + 6);
+        float w = tabNames[n].GetPreferredValues(tabNames[n].text).x + text * .7f;
+        Put("tab" + n + "NamePlate", x + (s - w) / 2, y + s + 1, w, text + 6);
     }
     void Owned(string name, float x, float y, float s, float text)
     {
         float edge = s / 12;
         Put(name + "Back", x - edge, y - edge, s + 2 * edge, s + 2 * edge); Put(name, x, y, s, s);
         Write(name + "Text", x + s + s / 5, y, 200, s, text, TextAlignmentOptions.MidlineLeft);
+        var number = parts[name + "Text"].GetComponent<TMP_Text>(); float h = Mathf.Round(text * 1.5f);   // from the middle of its icon to just past the number
+        Put(name + "Plate", x + s / 2, y + (s - h) / 2, s * .7f + number.GetPreferredValues(number.text).x + text * .5f, h);
     }
+    int Digits(string name) => parts[name + "Text"].GetComponent<TMP_Text>().text.Length;
     void Hint(string say, float x, float y, float size, float side)
     {
         hint.gameObject.SetActive(true); hintName.text = say; hintName.fontSize = size;
@@ -311,9 +324,10 @@ public class Layout : MonoBehaviour
         hint.gameObject.SetActive(false);
 
         float top = i.y + (tall && tools.y > i.y ? tools.y : 6), row = (tall ? W - i.x - i.z - 70 : 294) / 3;
-        Owned("pop", i.x + 14, top + 11, 24, 17); Owned("coin", i.x + 14 + row, top + 11, 24, 17); Owned("special", i.x + 14 + 2 * row, top + 11, 24, 17);
-        tabNames[3].gameObject.SetActive(false);
-        Put(tabs[3], tall ? W - i.z - 54 : i.x + 14 + 3 * row, top + 1, 44, 44);
+        float left = i.x + (tall ? 14 : 22);
+        Owned("pop", left, top + 11, 24, 17); Owned("coin", left + row, top + 11, 24, 17); Owned("special", left + 2 * row, top + 11, 24, 17);
+        tabNames[3].gameObject.SetActive(false); parts["tab3NamePlate"].gameObject.SetActive(false);
+        Put(tabs[3], tall ? W - i.z - 54 : left + 3 * row, top + 1, 44, 44);
 
         if (tall)
         {
@@ -325,8 +339,8 @@ public class Layout : MonoBehaviour
         else
         {
             float y = H - i.w - 10 - 3 * 80 + 5;
-            for (int n = 0; n < 3; n++) Tab(n, i.x + 14, y + n * 80, 56, 12);
-            x = i.x + 84; w = Mathf.Clamp(W * .46f, 320, 392); foot = H - i.w - 8;
+            for (int n = 0; n < 3; n++) Tab(n, left, y + n * 80, 56, 12);
+            x = left + 72; w = Mathf.Clamp(W * .46f, 320, 392); foot = H - i.w - 8;
             if (step == 1 && !busy) Hint(Say, x, y + 13, 14, -1);
         }
 
@@ -339,8 +353,8 @@ public class Layout : MonoBehaviour
         from = top + 50; till = foot - open;
         if (On(stats))
         {
-            float cw = tall ? w : Mathf.Min(300, W - i.z - 8 - (x + (SheetOpen ? w + 8 : 0))), cx = tall ? x : W - i.z - 8 - cw, cy = tall ? from : Mathf.Max(i.y, tools.y) + 6;
-            CellCard(cx, cy, cw);
+            float cw = tall ? w : Mathf.Min(330, W - i.z - 8 - (x + (SheetOpen ? w + 8 : 0))), cx = tall ? x : W - i.z - 8 - cw, cy = tall ? from : Mathf.Max(i.y, tools.y) + 6;
+            CellCard(cx, cy, cw, !tall);
             if (tall) from = cy + 96;
         }
         Put(centre, W - i.z - 80, tall ? foot - open - 48 : H - i.w - 54, 70, 44); centreName.fontSize = 12;
@@ -440,15 +454,18 @@ public class Layout : MonoBehaviour
         foreach (RectTransform t in icons) if (On(t)) { Put(t, x, (h - s) / 2, s, s); x += s * .38f; }
     }
 
-    void CellCard(float x, float y, float w)
+    void CellCard(float x, float y, float w, bool crossLeft)
     {
-        Put(stats, x, y, w, 92); Put("cellPanel", 0, 0, w, 92); Put("cellFace", 8, 14, 64, 64);
-        Put("cellClose", w - 44, 0, 44, 44);
-        Write("cellName", 82, 6, w - 130, 20, 14, TextAlignmentOptions.MidlineLeft);
-        float each = (w - 82 - 46) / 3;
-        Stat("level", 82, 30, 22, 14, each); Stat("damage", 82 + each, 30, 22, 14, each); Stat("value", 82 + 2 * each, 30, 22, 14, each);
-        Put("healthIcon", 82, 60, 22, 22); Put("healthBar", 110, 54, w - 110 - 84, 34); Write("health", 110, 60, w - 110 - 84, 22, 12, TextAlignmentOptions.Center);
-        Write("state", w - 84, 60, 76, 22, 12, TextAlignmentOptions.MidlineRight);
+        // Sideways, the page's own close button is just above the card's right end, so the card's goes on the left
+        bool narrow = w < 290;
+        float at = crossLeft ? 50 : 8, face = narrow ? 44 : 64, words = at + face + 10, end = crossLeft ? 8 : 48;
+        Put(stats, x, y, w, 92); Put("cellPanel", 0, 0, w, 92); Put("cellFace", at, (92 - face) / 2, face, face);
+        Put("cellClose", crossLeft ? 0 : w - 44, 0, 44, 44);
+        Write("cellName", words, 6, w - words - end, 20, 14, TextAlignmentOptions.MidlineLeft);
+        float each = (w - words - end) / 3, state = narrow ? 8 : 84;
+        Stat("level", words, 30, 22, 14, each); Stat("damage", words + each, 30, 22, 14, each); Stat("value", words + 2 * each, 30, 22, 14, each);
+        Put("healthIcon", words, 60, 22, 22); Put("healthBar", words + 28, 54, w - words - 28 - state, 34); Write("health", words + 28, 60, w - words - 28 - state, 22, 12, TextAlignmentOptions.Center);
+        parts["state"].gameObject.SetActive(!narrow); Write("state", w - 84, 60, 76, 22, 12, TextAlignmentOptions.MidlineRight);
     }
     void Stat(string name, float x, float y, float s, float size, float w)
     {
@@ -480,7 +497,7 @@ public class Layout : MonoBehaviour
         int step = Step; bool busy = SheetOpen || On(info);
         float top = Mathf.Max(i.y, tools.y);   // clear of the strip the page opens with
         hint.gameObject.SetActive(false);
-        tabNames[3].gameObject.SetActive(true);
+        tabNames[3].gameObject.SetActive(true); parts["tab3NamePlate"].gameObject.SetActive(true);
         for (int n = 0; n < 4; n++) Tab(n, i.x + 16 + n * 104, top + 14, 80, 16);
         float y = top + 140;
         Owned("pop", i.x + 28, y, 56, 32); Owned("coin", i.x + 28, y + 80, 56, 32); Owned("special", i.x + 28, y + 160, 56, 32);
@@ -521,13 +538,13 @@ public class Layout : MonoBehaviour
 
         if (On(stats))
         {
-            const float cw = 320; float cy = Mathf.Max(i.y, tools.y) + 14;
+            const float cw = 320; float cy = Mathf.Max(i.y, tools.y) + 44;
             Put(stats, W - i.z - cw - edge, cy, cw, 470); Put("cellPanel", 0, 0, cw, 470);
             Put("cellClose", 10, 10, 55, 55); Put("cellFace", 80, 16, 160, 160);
             Write("cellName", 0, 180, cw, 44, 26, TextAlignmentOptions.Center);
             Stat("level", 24, 236, 40, 28, 260); Stat("damage", 24, 336, 40, 28, 260); Stat("value", 24, 386, 40, 28, 260);
             Put("healthIcon", 24, 286, 40, 40); Put("healthBar", 74, 266, 226, 80); Write("health", 74, 286, 226, 40, 24, TextAlignmentOptions.Center);
-            Write("state", 24, 430, 272, 34, 26, TextAlignmentOptions.MidlineLeft);
+            parts["state"].gameObject.SetActive(true); Write("state", 24, 430, 272, 34, 26, TextAlignmentOptions.MidlineLeft);
         }
         Put(centre, W - i.z - edge - 130, foot - open - (open > 0 ? 84 : 72), 130, 72); centreName.fontSize = 20;
         centre.gameObject.SetActive(touch && CameraManager.Instance.IsAway);
